@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  margin: 0;
+  background-color: #F4F7FC;
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Input colour coding (client reference): yellow = dropdown, blue = manual
+   entry, peach = auto-filled / read-only. Peach is deliberately softer and
+   pinker than the amber warning banners and Pending pills.
+   Shared inputs (FormSection's TextInput/SelectInput/AutoFillBox,
+   TimeInput12, MultiSelectDropdown) set these classes directly; the
+   .form-card-body fallback below colours any raw input/select a screen renders
+   inside a form card's body. A locked field in view mode (disabled, but not
+   auto-filled) shows neutral, as in the reference. */
+@layer components {
+  /* Quantity / amount values in lists and totals (utils/numberHighlight.js). */
+  .num-highlight { color: #1D4ED8; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .input-dropdown { background-color: #FFF6CC; border-color: #E5C65A; }
+  .input-manual { background-color: #EAF2FD; border-color: #A9C8EE; }
+  .input-auto,
+  .input-auto:disabled { background-color: #FDEFE6; border-color: #EFC6A8; color: #6B4426; -webkit-text-fill-color: #6B4426; opacity: 1; }
+  .input-dropdown:disabled,
+  .input-manual:disabled { background-color: #F5F7FA; border-color: #D5DEE8; color: #334155; -webkit-text-fill-color: #334155; opacity: 1; }
+
+  .form-card-body select:not([class*='input-']) { background-color: #FFF6CC; border-color: #E5C65A; }
+  .form-card-body input:not([type='checkbox']):not([type='radio']):not([type='hidden']):not([class*='input-']),
+  .form-card-body textarea:not([class*='input-']) { background-color: #EAF2FD; border-color: #A9C8EE; }
+  .form-card-body input:not([class*='input-']):read-only:not(:disabled):not([type='checkbox']):not([type='radio']) { background-color: #FDEFE6; border-color: #EFC6A8; color: #6B4426; }
+  .form-card-body input:not([class*='input-']):disabled:not([type='checkbox']):not([type='radio']),
+  .form-card-body select:not([class*='input-']):disabled,
+  .form-card-body textarea:not([class*='input-']):disabled { background-color: #F5F7FA; border-color: #D5DEE8; }
+}
+
+/* Field colour key placement: next to Print when the screen has a toolbar
+   and a form; otherwise on the first form card. One screen is on show at a
+   time, so body-level :has() is enough. */
+.toolbar-legend { display: none; }
+body:has(.form-card-body) .toolbar-legend { display: flex; }
+body:has([role='toolbar']) .card-legend { display: none; }
+
+/* Pastel page background (blue -> lavender -> pink), light enough for forms
+   to read on. Fixed, so nested scroll areas that each use it line up as one
+   continuous gradient. */
+.bg-page {
+  background-color: #F1F4FC;
+  background-image:
+    radial-gradient(1200px 650px at 0% 0%, rgba(191, 219, 254, 0.85), transparent 62%),
+    radial-gradient(1000px 650px at 100% 5%, rgba(221, 214, 254, 0.8), transparent 62%),
+    radial-gradient(1000px 750px at 70% 100%, rgba(251, 207, 232, 0.7), transparent 62%);
+  background-attachment: fixed;
+}
+
+/* Inside a module (ModuleThemeProvider): like the ModuleCard wash -- white at
+   the top-left, fading diagonally to a ~12% accent tint at the bottom-right,
+   plus a soft radial glow in that corner (~20% at the very corner). Each
+   layer sits on an opaque white base, so nested .bg-page areas never
+   compound. Text placed directly on it uses slate-700 / the module's 800
+   shade. Home sits outside any module and keeps the multi-colour gradient. */
+.module-themed .bg-page {
+  background-color: #FFFFFF;
+  background-image:
+    radial-gradient(900px 650px at 100% 100%, rgb(var(--brand-accent) / 0.09), transparent 70%),
+    linear-gradient(135deg, #FFFFFF 0%, #FFFFFF 30%, rgb(var(--brand-accent) / 0.12) 100%);
+}
+
+/* Banner (components/Banner.jsx): short fade + slide-in when it appears. */
+@keyframes banner-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.banner-in { animation: banner-in 180ms ease-out; }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-16px); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in { animation: toast-in 220ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .banner-in, .toast-in { animation: none; }
+}
+
+/* Field named by a validation message (useFieldError): red border + red-50,
+   over the dropdown / manual / auto-fill colours. */
+[data-invalid] input,
+[data-invalid] select,
+[data-invalid] textarea,
+[data-invalid] [role='combobox'],
+input[data-invalid] {
+  border-color: rgb(239 68 68) !important;
+  background-color: rgb(254 242 242) !important;
+  box-shadow: 0 0 0 1px rgb(239 68 68);
+}
