@@ -86,7 +86,7 @@ export function deleteStepError(row, used) {
   return row?.id && used.has(Number(row.step_no)) ? `${usedMsg(row.step_no)} and can't be removed -- set it inactive instead.` : null
 }
 
-/** A NEW step must come after every used step (adding at the end is always
+/** A NEW (or renumbered unused) step must come after every used step (adding at the end is always
  * fine; slipping a step in before a used one would change where its pieces come from). */
 export function newStepPositionError(row, used) {
   if (row.id || used.size === 0) return null

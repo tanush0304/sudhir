@@ -7,7 +7,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 export default [
   // dist = build output; templates = reference-only copies of old screens (never imported);
   // scripts = old-app checks against tables/utils that no longer exist (candidates for deletion).
-  { ignores: ['dist/**', 'node_modules/**', 'templates/**', 'src/node_modules/**', 'scripts/**'] },
+  { ignores: ['dist/**', 'node_modules/**', 'templates/**', 'src/node_modules/**', 'scripts/**', 'playwright-report/**', 'test-results/**'] },
 
   js.configs.recommended,
 
@@ -36,6 +36,12 @@ export default [
   {
     files: ['src/**/*.test.{js,jsx}', 'src/test/**'],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+
+  // Playwright end-to-end tests (npm run e2e) run in Node.
+  {
+    files: ['e2e/**/*.js'],
+    languageOptions: { sourceType: 'module', globals: { ...globals.node } },
   },
 
   // Config files run in Node.

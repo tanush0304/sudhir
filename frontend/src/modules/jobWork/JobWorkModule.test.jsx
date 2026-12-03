@@ -111,6 +111,26 @@ describe('Jobwork > Receipt', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
     await waitFor(() => expect(q.insertReceipt).toHaveBeenCalledWith(expect.objectContaining({ dispatch_id: 'd1', received_qty: 100, vendor_reject_qty: 5 }), 'user-1'))
   })
+
+  it('blocked save, then valid save: the form stays editable and is checked again', async () => {
+    render(<JobWorkModule role="stores" screen="receipt" />)
+    await screen.findByText('Pending at vendor (1)')
+    await pick('Outward DC', 'DC-0007')
+    fireEvent.change(field('Received Qty (good)'), { target: { value: '150' } })
+    fireEvent.change(field('Vendor Rejects'), { target: { value: '10' } })
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
+    expect(await screen.findByText('Received + rejects (160) is more than pending at the vendor (150).')).toBeTruthy()
+    expect(q.insertReceipt).not.toHaveBeenCalled()
+    expect(field('Received Qty (good)').disabled).toBe(false)
+
+    // a browser sends 'input' events (not 'change') while typing
+    fireEvent.input(field('Received Qty (good)'), { target: { value: '140' } })
+    expect(field('Received Qty (good)').value).toBe('140')
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }))
+    await waitFor(() => expect(q.insertReceipt).toHaveBeenCalledWith(expect.objectContaining({ dispatch_id: 'd1', received_qty: 140, vendor_reject_qty: 10 }), 'user-1'))
+    expect(await screen.findByText('Receipt against DC DC-0007 saved.')).toBeTruthy()
+    expect(screen.queryByText(/more than pending at the vendor/)).toBeNull()
+  })
 })
 
 describe('Jobwork screens', () => {

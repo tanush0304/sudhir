@@ -1,5 +1,6 @@
 import { supabase } from '../../lib/supabaseClient'
 import { masterApi } from './masterTable'
+import { fetchAll } from './jobWork'
 
 // "products master": id, part_no, name, customer_id, raw_material,
 // lot_size, is_active (cycle time lives in "cycle time master", sql/006). The customer is embedded for the list.
@@ -35,4 +36,22 @@ export async function updateRouteStep(id, payload) {
 export async function deleteRouteStep(id) {
   const { error } = await supabase.from(ROUTE).delete().eq('id', id)
   if (error) throw error
+}
+
+/** Renumber a product's route in one transaction (sql/010): orderIds = all
+ * its step ids in the new order. Refused when a used step would move. */
+export async function reorderRouteSteps(productId, orderIds) {
+  const { error } = await supabase.rpc('reorder_route_steps', { p_product_id: productId, p_order: orderIds })
+  if (error) throw error
+}
+
+/** Step numbers of a product already used by production logs, manual
+ * operation logs or outward DCs (they can't be renumbered / removed). */
+export async function listUsedStepNos(productId) {
+  const used = new Set()
+  for (const table of ['production logs', 'manual operation logs', 'job order dispatch']) {
+    const rows = await fetchAll(() => supabase.from(table).select('step_no').eq('product_id', productId).not('step_no', 'is', null).order('step_no'))
+    for (const r of rows) used.add(Number(r.step_no))
+  }
+  return used
 }

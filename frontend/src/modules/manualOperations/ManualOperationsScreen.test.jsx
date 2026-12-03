@@ -31,6 +31,7 @@ vi.mock('../../data/queries/operations', () => ({ operationsApi: { list: vi.fn()
 vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'REJECTION', reason: 'Burr' }]) } }))
 
 import ManualOperationsScreen from './ManualOperationsScreen'
+import * as jw from '../../data/queries/jobWork'
 
 beforeEach(() => {
   q.listManualOpsFor.mockResolvedValue([])
@@ -126,5 +127,58 @@ describe('ManualOperationsScreen', () => {
     expect(screen.queryByRole('button', { name: /Save all/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Add row/ })).toBeNull()
     expect(screen.getByLabelText('Qty done').disabled).toBe(true)
+  })
+
+  it('shows Loading for a new date and ignores a stale (older) response', async () => {
+    render(<ManualOperationsScreen role="admin" />)
+    await waitFor(() => expect(screen.getAllByLabelText('Qty done').length).toBeGreaterThan(0))
+    let resolveA
+    let resolveB
+    q.listManualOpsFor.mockImplementationOnce(() => new Promise((r) => { resolveA = r }))
+    q.listManualOpsFor.mockImplementationOnce(() => new Promise((r) => { resolveB = r }))
+    fireEvent.change(screen.getByLabelText('Entry date'), { target: { value: '2020-01-01' } })
+    // old rows are gone at once; no summary, Save disabled
+    expect(screen.getByText('Loading...')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Day summary' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Save all/ }).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Entry date'), { target: { value: '2020-01-02' } })
+    resolveB([{ id: 'b', employee_id: 'e1', product_id: 'p1', operation_id: 'o1', qty_done: 222, rejected_qty: 0 }])
+    await waitFor(() => expect(screen.getAllByLabelText('Qty done')[0].value).toBe('222'))
+    expect(screen.getByRole('region', { name: 'Day summary' }).textContent).toContain('2020-01-02')
+    resolveA([{ id: 'a', employee_id: 'e1', product_id: 'p1', operation_id: 'o1', qty_done: 999, rejected_qty: 0 }]) // the 01-01 answer arrives late: dropped
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.getAllByLabelText('Qty done')[0].value).toBe('222')
+    expect(screen.queryByText('Loading...')).toBeNull()
+  })
+
+  it('edit saved row above available: warns, available excludes its own saved qty', async () => {
+    // 1000 out of step 1; this grid's saved 800 at step 2 is also in the stock list
+    const saved = { id: 'a', employee_id: 'e1', product_id: 'p1', operation_id: 'o1', step_no: 2, qty_done: 800, rejected_qty: 0 }
+    jw.listManualForStock.mockResolvedValueOnce([saved])
+    q.listManualOpsFor.mockResolvedValue([saved])
+    render(<ManualOperationsScreen role="admin" />)
+    await waitFor(() => expect(screen.getByLabelText('Qty done').value).toBe('800'))
+    fireEvent.change(screen.getByLabelText('Qty done'), { target: { value: '1200' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Qty done at step 2 \(1200\) is more than available at that step \(1000\)/)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Go back' }))
+    expect(q.updateManualOp).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Qty done'), { target: { value: '950' } }) // fits once its own 800 is left out
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    await waitFor(() => expect(q.updateManualOp).toHaveBeenCalledWith('a', expect.objectContaining({ qty_done: 950, step_no: 2 })))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a just-saved row keeps its step, so editing it again is checked (not blocked)', async () => {
+    render(<ManualOperationsScreen role="admin" />)
+    await ready()
+    await pick('Employee', 'Ravi')
+    await pick('Part No', 'PART-001')
+    await pick('Operation', 'Deburring')
+    fireEvent.change(screen.getByLabelText('Qty done'), { target: { value: '800' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    expect(await screen.findByText(/1 row\(s\) saved/)).toBeTruthy()
+    expect(screen.getByLabelText('Step', { exact: true }).value).toBe('2')
   })
 })

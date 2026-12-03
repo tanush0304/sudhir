@@ -38,6 +38,7 @@ vi.mock('../../data/queries/employees', () => ({ employeesApi: { list: vi.fn().m
 vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'DOWNTIME', reason: 'Breakdown' }]) } }))
 
 import ProductionLogScreen from './ProductionLogScreen'
+import * as jw from '../../data/queries/jobWork'
 
 beforeEach(() => {
   q.listLogsForShift.mockResolvedValue([])
@@ -203,5 +204,49 @@ describe('ProductionLogScreen', () => {
     expect(screen.queryByRole('button', { name: /Save all/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Add product/ })).toBeNull()
     expect(producedInputs()[0].disabled).toBe(true)
+  })
+
+  it('shows Loading for a new date and ignores a stale (older) response', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs().length).toBeGreaterThan(0))
+    let resolveA
+    let resolveB
+    q.listLogsForShift.mockImplementationOnce(() => new Promise((r) => { resolveA = r }))
+    q.listLogsForShift.mockImplementationOnce(() => new Promise((r) => { resolveB = r }))
+    fireEvent.change(screen.getByLabelText('Entry date'), { target: { value: '2020-01-01' } })
+    // old rows are gone at once; no summary, Save disabled
+    expect(screen.getByText('Loading...')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Day summary' })).toBeNull()
+    expect(screen.getByRole('button', { name: /Save all/ }).disabled).toBe(true)
+    fireEvent.change(screen.getByLabelText('Entry date'), { target: { value: '2020-01-02' } })
+    resolveB([{ id: 'b', machine_id: 'm1', product_id: 'p1', shift_hours: 8, produced_qty: 222, rejected_qty: 0, downtime_min: 0 }])
+    await waitFor(() => expect(producedInputs()[0].value).toBe('222'))
+    expect(screen.getByRole('region', { name: 'Day summary' }).textContent).toContain('2020-01-02')
+    resolveA([{ id: 'a', machine_id: 'm1', product_id: 'p1', shift_hours: 8, produced_qty: 999, rejected_qty: 0, downtime_min: 0 }]) // the 01-01 answer arrives late: dropped
+    await new Promise((r) => setTimeout(r, 20))
+    expect(producedInputs()[0].value).toBe('222')
+    expect(screen.queryByText('Loading...')).toBeNull()
+  })
+
+  it('edit saved row above available: warns, available excludes its own saved qty', async () => {
+    // 100,000 out of step 1; a saved 50,000 at step 2 on CNC-06 (this grid)
+    const saved = { id: 'l2', machine_id: 'm2', product_id: 'p1', step_no: 2, shift_hours: 8, produced_qty: 50000, rejected_qty: 0, downtime_min: 0 }
+    jw.listProductionForStock.mockResolvedValueOnce([{ id: 'old', product_id: 'p1', step_no: 1, produced_qty: 100000, rejected_qty: 0 }, saved])
+    q.listLogsForShift.mockResolvedValue([saved])
+    q.updateLog.mockImplementation(async (id, payload) => ({ id, ...payload }))
+    render(<ProductionLogScreen role="admin" />)
+    const row = () => screen.getAllByLabelText('Produced').find((i) => i.value !== '')
+    await waitFor(() => expect(row().value).toBe('50000'))
+    // 90,000 fits: available is 100,000, not 100,000 - 50,000
+    fireEvent.change(row(), { target: { value: '90000' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    await waitFor(() => expect(q.updateLog).toHaveBeenCalledWith('l2', expect.objectContaining({ produced_qty: 90000, step_no: 2 })))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // saved row keeps its step, and a later edit above available still warns
+    expect(screen.getAllByLabelText('Step', { exact: true })[1].value).toBe('2')
+    fireEvent.change(row(), { target: { value: '100001' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Produced at step 2 \(100001\) is more than available at that step \(100000\)/)).toBeTruthy()
   })
 })

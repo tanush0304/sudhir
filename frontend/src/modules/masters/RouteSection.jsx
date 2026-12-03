@@ -3,10 +3,10 @@ import { Route, Plus, Trash2, Save, ArrowUp, ArrowDown } from 'lucide-react'
 import FormSection from '../../components/FormSection'
 import SearchableSelect from '../../components/SearchableSelect'
 import Banner from '../../components/Banner'
-import { listRouteSteps, createRouteStep, updateRouteStep, deleteRouteStep } from '../../data/queries/products'
+import { listRouteSteps, createRouteStep, updateRouteStep, deleteRouteStep, reorderRouteSteps, listUsedStepNos } from '../../data/queries/products'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { STEP_TYPES, STEP_TYPE_LABELS } from '../route/stageStock'
-import { nextStepNo, routeStepError, routeStepPayload, operationOptions, swapPlan } from '../route/routeRules'
+import { nextStepNo, routeStepError, routeStepPayload, operationOptions, moveOrder, reorderError, usedStepEditError, deleteStepError, newStepPositionError } from '../route/routeRules'
 
 const INPUT = 'w-full rounded border px-2 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-brandblue/30 disabled:bg-slate-50'
 const TYPE_OPTIONS = STEP_TYPES.map((t) => ({ value: t, label: STEP_TYPE_LABELS[t] }))
@@ -16,13 +16,17 @@ const sortRows = (rows) => [...rows].sort((a, b) => (Number(a.step_no) || 0) - (
  * Product route ("product route steps", sql/009) under the Product form:
  * ordered steps, each MACHINE / MANUAL / JOBWORK with its operation and a
  * default machine (MACHINE) or vendor (JOBWORK). Each row saves on its own;
- * arrows swap a step with its neighbour. No rows = simple in-house product.
+ * arrows swap a step with its neighbour (one transaction, sql/010). Steps
+ * already used by logs / DCs keep their number and type and can't be removed
+ * -- untick Active to retire them. No rows = simple in-house product.
  */
+const withSaved = (r) => ({ ...r, saved: { step_no: r.step_no, step_type: r.step_type }, dirty: false })
 export default function RouteSection({ productId, canWrite, machineOptions, vendorOptions, operations = [], processes = [], number }) {
   const [steps, setSteps] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [used, setUsed] = useState(() => new Set())
 
   useEffect(() => {
     if (!productId) {
@@ -32,8 +36,12 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
     let cancelled = false
     setLoading(true)
     setError(null)
-    listRouteSteps(productId)
-      .then((rows) => !cancelled && setSteps(rows.map((r) => ({ ...r, dirty: false }))))
+    Promise.all([listRouteSteps(productId), listUsedStepNos(productId)])
+      .then(([rows, usedNos]) => {
+        if (cancelled) return
+        setSteps(rows.map(withSaved))
+        setUsed(usedNos)
+      })
       .catch((e) => !cancelled && setError(dbErrorMessage(e)))
       .finally(() => !cancelled && setLoading(false))
     return () => {
@@ -46,12 +54,12 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
   }
 
   function addRow() {
-    setSteps((rows) => [...rows, { id: null, step_no: String(nextStepNo(rows)), step_type: '', operation: '', default_machine_id: '', default_vendor_id: '', dirty: true }])
+    setSteps((rows) => [...rows, { id: null, step_no: String(nextStepNo(rows)), step_type: '', operation: '', default_machine_id: '', default_vendor_id: '', is_active: true, saved: null, dirty: true }])
   }
 
   async function saveRow(index) {
     const row = steps[index]
-    const message = routeStepError(row, steps.filter((_, i) => i !== index))
+    const message = routeStepError(row, steps.filter((_, i) => i !== index)) ?? usedStepEditError(row.saved, row, used) ?? (!row.saved || Number(row.saved.step_no) !== Number(row.step_no) ? newStepPositionError({ ...row, id: null }, used) : null)
     if (message) {
       setError(message)
       return
@@ -59,8 +67,9 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
     setBusy(true)
     setError(null)
     try {
-      const saved = row.id ? await updateRouteStep(row.id, routeStepPayload(row)) : await createRouteStep({ ...routeStepPayload(row), product_id: productId })
-      setSteps((rows) => sortRows(rows.map((r, i) => (i === index ? { ...saved, dirty: false } : r))))
+      const payload = { ...routeStepPayload(row), is_active: row.is_active !== false }
+      const saved = row.id ? await updateRouteStep(row.id, payload) : await createRouteStep({ ...payload, product_id: productId })
+      setSteps((rows) => sortRows(rows.map((r, i) => (i === index ? withSaved(saved) : r))))
     } catch (e) {
       setError(dbErrorMessage(e))
     } finally {
@@ -70,7 +79,12 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
 
   async function removeRow(index) {
     const row = steps[index]
-    if (row.id && !window.confirm(`Remove step ${row.step_no} (${row.operation}) from the route? Entries already saved against it keep their step number.`)) return
+    const blocked = deleteStepError(row, used)
+    if (blocked) {
+      setError(blocked)
+      return
+    }
+    if (row.id && !window.confirm(`Remove step ${row.step_no} (${row.operation}) from the route?`)) return
     setBusy(true)
     setError(null)
     try {
@@ -84,14 +98,18 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
   }
 
   async function move(index, dir) {
-    const plan = swapPlan(steps, index, dir)
-    if (!plan) return
-    if (!window.confirm('Swap these two steps? Production entries, manual entries and DCs refer to step numbers -- only reorder before entries exist for these steps.')) return
+    const order = moveOrder(steps, index, dir)
+    if (!order) return
+    const blocked = reorderError(steps, order, used)
+    if (blocked) {
+      setError(blocked)
+      return
+    }
     setBusy(true)
     setError(null)
     try {
-      for (const u of plan) await updateRouteStep(u.id, { step_no: u.step_no })
-      setSteps(sortRows((await listRouteSteps(productId)).map((r) => ({ ...r, dirty: false }))))
+      await reorderRouteSteps(productId, order)
+      setSteps(sortRows((await listRouteSteps(productId)).map(withSaved)))
     } catch (e) {
       setError(dbErrorMessage(e))
     } finally {
@@ -116,22 +134,27 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
                 <th className="w-28 py-1 pr-2">Type</th>
                 <th className="py-1 pr-2">Operation</th>
                 <th className="py-1 pr-2">Default Machine / Vendor</th>
+                <th className="w-14 py-1 pr-2">Active</th>
                 {canWrite && <th className="w-36 py-1" />}
               </tr>
             </thead>
             <tbody>
               {steps.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-2 text-slate-500">No route (simple in-house product).</td>
+                  <td colSpan={6} className="py-2 text-slate-500">No route (simple in-house product).</td>
                 </tr>
               )}
-              {steps.map((row, i) => (
-                <tr key={row.id ?? `new-${i}`} className="border-t border-slate-100">
+              {steps.map((row, i) => {
+                const locked = Boolean(row.saved) && used.has(Number(row.saved.step_no))
+                const lockTitle = locked ? 'Has production / manual entries or DCs: number and type are fixed' : undefined
+                return (
+                <tr key={row.id ?? `new-${i}`} className={`border-t border-slate-100 ${row.is_active === false ? 'text-slate-400' : ''}`}>
                   <td className="py-1 pr-2">
-                    <input aria-label="Step No" type="number" min="1" className={INPUT} value={row.step_no ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'step_no', e.target.value)} />
+                    <input aria-label="Step No" type="number" min="1" className={INPUT} value={row.step_no ?? ''} disabled={!canWrite || locked} title={lockTitle} onChange={(e) => edit(i, 'step_no', e.target.value)} />
+                    {locked && <span className="block text-[10px] text-slate-500">in use</span>}
                   </td>
                   <td className="py-1 pr-2">
-                    <select aria-label="Step type" className={INPUT} value={row.step_type ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'step_type', e.target.value)}>
+                    <select aria-label="Step type" className={INPUT} value={row.step_type ?? ''} disabled={!canWrite || locked} title={lockTitle} onChange={(e) => edit(i, 'step_type', e.target.value)}>
                       <option value="">Select...</option>
                       {TYPE_OPTIONS.map((o) => (
                         <option key={o.value} value={o.value}>{o.label}</option>
@@ -150,6 +173,9 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
                       <span className="text-slate-400">—</span>
                     )}
                   </td>
+                  <td className="py-1 pr-2 text-center">
+                    <input aria-label="Active" type="checkbox" checked={row.is_active !== false} disabled={!canWrite} onChange={(e) => edit(i, 'is_active', e.target.checked)} />
+                  </td>
                   {canWrite && (
                     <td className="py-1">
                       <div className="flex gap-0.5">
@@ -161,7 +187,8 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
                     </td>
                   )}
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         )}

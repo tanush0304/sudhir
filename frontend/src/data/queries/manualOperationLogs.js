@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabaseClient'
 // "manual operation logs" (sql/007_shifts_manual_ops.sql)
 const TABLE = 'manual operation logs'
 const COLUMNS =
-  'id, entry_date, shift_id, employee_id, product_id, operation_id, qty_done, rejected_qty, rejection_reason_id, hours, remarks, entered_by, created_at'
+  'id, entry_date, shift_id, employee_id, product_id, operation_id, step_no, qty_done, rejected_qty, rejection_reason_id, hours, remarks, entered_by, created_at'
 
 /** Every manual-operation row for one date + shift, oldest first. */
 export async function listManualOpsFor(entryDate, shiftId) {

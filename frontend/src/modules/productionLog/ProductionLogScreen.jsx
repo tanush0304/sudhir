@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Save, AlertTriangle } from 'lucide-react'
 import PageHeader from '../../components/PageHeader'
 import SearchableSelect from '../../components/SearchableSelect'
@@ -36,7 +36,13 @@ export default function ProductionLogScreen({ role }) {
   const [masters, setMasters] = useState(null) // { machines, products, employees, reasons }
   const [rows, setRows] = useState([])
   const [dirty, setDirty] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [fetching, setLoading] = useState(true)
+  // date|shift whose rows are in the grid: until it matches the picked
+  // date / shift the screen counts as loading, so the old date's rows are
+  // never shown (or edited) under the new date's heading.
+  const [loadedFor, setLoadedFor] = useState('')
+  const loadSeq = useRef(0)
+  const loading = fetching || loadedFor !== `${date}|${shiftId}`
   const [loadError, setLoadError] = useState(null)
   const [status, setStatus] = useState({}) // row key -> { errors, warnings, saveError }
   const [banner, setBanner] = useState(null) // { tone, message }
@@ -63,6 +69,7 @@ export default function ProductionLogScreen({ role }) {
 
   // Rows saved before shifts existed (no shift) show under the default shift.
   const loadDate = useCallback(async (d, sId, m) => {
+    const seq = ++loadSeq.current
     setLoading(true)
     setLoadError(null)
     setStatus({})
@@ -70,12 +77,17 @@ export default function ProductionLogScreen({ role }) {
     try {
       const shift = m.shifts.find((x) => x.id === sId)
       const logs = await listLogsForShift(d, sId, { includeUnassigned: sId === defaultShift(m.shifts)?.id })
+      if (seq !== loadSeq.current) return // a newer date / shift was picked meanwhile
       setRows(buildGrid(m.machines, logs, shiftHoursFor(shift), (machine, productId) => suggestMachineStep(m.routes.get(productId) ?? [], machine.id)))
       setDirty(false)
     } catch (e) {
+      if (seq !== loadSeq.current) return
       setLoadError(dbErrorMessage(e, 'Could not load entries.'))
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) {
+        setLoadedFor(`${d}|${sId}`)
+        setLoading(false)
+      }
     }
   }, [])
 

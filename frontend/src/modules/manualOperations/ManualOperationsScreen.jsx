@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Save } from 'lucide-react'
 import PageHeader from '../../components/PageHeader'
 import SearchableSelect from '../../components/SearchableSelect'
@@ -37,7 +37,12 @@ export default function ManualOperationsScreen({ role }) {
   const [masters, setMasters] = useState(null) // { shifts, employees, products, operations, reasons }
   const [rows, setRows] = useState([])
   const [dirty, setDirty] = useState(false)
-  const [loading, setLoading] = useState(true)
+  const [fetching, setLoading] = useState(true)
+  // date|shift whose rows are in the grid: until it matches the picked
+  // date / shift the screen counts as loading (no stale rows under the new heading).
+  const [loadedFor, setLoadedFor] = useState('')
+  const loadSeq = useRef(0)
+  const loading = fetching || loadedFor !== `${date}|${shiftId}`
   const [loadError, setLoadError] = useState(null)
   const [status, setStatus] = useState({}) // row key -> { errors, saveError }
   const [banner, setBanner] = useState(null)
@@ -64,18 +69,25 @@ export default function ManualOperationsScreen({ role }) {
   }, [])
 
   const load = useCallback(async (d, sId, m) => {
+    const seq = ++loadSeq.current
     setLoading(true)
     setLoadError(null)
     setStatus({})
     setBanner(null)
     try {
       const opName = (id) => m.operations.find((o) => o.id === id)?.name
-      setRows(buildOpRows(await listManualOpsFor(d, sId), (row) => suggestManualStep(m.routes.get(row.product_id) ?? [], opName(row.operation_id))))
+      const logs = await listManualOpsFor(d, sId)
+      if (seq !== loadSeq.current) return // a newer date / shift was picked meanwhile
+      setRows(buildOpRows(logs, (row) => suggestManualStep(m.routes.get(row.product_id) ?? [], opName(row.operation_id))))
       setDirty(false)
     } catch (e) {
+      if (seq !== loadSeq.current) return
       setLoadError(dbErrorMessage(e, 'Could not load entries.'))
     } finally {
-      setLoading(false)
+      if (seq === loadSeq.current) {
+        setLoadedFor(`${d}|${sId}`)
+        setLoading(false)
+      }
     }
   }, [])
 
