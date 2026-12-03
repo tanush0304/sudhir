@@ -41,23 +41,57 @@ export function operationOptions(type, { operations = [], processes = [] }, curr
   return opts
 }
 
-/**
- * Swap two neighbouring steps' numbers (move up / down). Returns the updates
- * to make in order -- via a temporary number, since (product, step_no) is
- * unique -- or null when the move isn't possible.
- * rows: saved steps sorted by step_no.
- */
-export function swapPlan(rows, index, dir) {
+// ---- steps already in use (sql/010) -------------------------------------
+// A step is "used" once a production log, manual operation log or outward DC
+// carries its step_no. Used steps keep their number and type for good; retire
+// them with is_active = false. The same checks run in the database.
+
+const usedMsg = (no) => `Step ${no} already has production / manual entries or DCs`
+
+/** New order of step ids after moving row `index` up (-1) or down (+1); null when it can't move. */
+export function moveOrder(rows, index, dir) {
   const j = index + dir
-  if (j < 0 || j >= rows.length || !rows[index]?.id || !rows[j]?.id) return null
-  const a = rows[index]
-  const b = rows[j]
-  const temp = nextStepNo(rows)
-  return [
-    { id: a.id, step_no: temp },
-    { id: b.id, step_no: Number(a.step_no) },
-    { id: a.id, step_no: Number(b.step_no) },
-  ]
+  if (j < 0 || j >= rows.length || rows.some((r) => !r.id)) return null
+  const ids = rows.map((r) => r.id)
+  ;[ids[index], ids[j]] = [ids[j], ids[index]]
+  return ids
+}
+
+/** New step_no per id for an order: the existing numbers (sorted) handed out
+ * in the new order, so steps that don't move keep their number. */
+export function reorderNumbers(rows, orderIds) {
+  const numbers = rows.map((r) => Number(r.step_no)).sort((a, b) => a - b)
+  return new Map(orderIds.map((id, i) => [id, numbers[i]]))
+}
+
+/** Message when the reorder would renumber a used step, else null. */
+export function reorderError(rows, orderIds, used) {
+  const next = reorderNumbers(rows, orderIds)
+  const moved = rows.find((r) => next.get(r.id) !== Number(r.step_no) && used.has(Number(r.step_no)))
+  return moved ? `${usedMsg(moved.step_no)} and can't move -- only steps without entries can be reordered.` : null
+}
+
+/** Message when an edit changes a used step's number or type, else null.
+ * saved = the row as stored; row = the edited row. */
+export function usedStepEditError(saved, row, used) {
+  if (!saved || !used.has(Number(saved.step_no))) return null
+  if (Number(row.step_no) !== Number(saved.step_no) || row.step_type !== saved.step_type) {
+    return `${usedMsg(saved.step_no)}: its number and type can't change -- set it inactive and add a new step instead.`
+  }
+  return null
+}
+
+/** Message when deleting a used step, else null. */
+export function deleteStepError(row, used) {
+  return row?.id && used.has(Number(row.step_no)) ? `${usedMsg(row.step_no)} and can't be removed -- set it inactive instead.` : null
+}
+
+/** A NEW step must come after every used step (adding at the end is always
+ * fine; slipping a step in before a used one would change where its pieces come from). */
+export function newStepPositionError(row, used) {
+  if (row.id || used.size === 0) return null
+  const lastUsed = Math.max(...used)
+  return Number(row.step_no) > lastUsed ? null : `New steps must come after step ${lastUsed} (the last step with entries).`
 }
 
 /** Default MACHINE step for a machine + product: the step whose default

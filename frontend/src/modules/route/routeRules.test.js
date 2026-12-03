@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nextStepNo, routeStepError, routeStepPayload, operationOptions, swapPlan, suggestMachineStep, suggestManualStep, entryStepError } from './routeRules'
+import { nextStepNo, routeStepError, routeStepPayload, operationOptions, moveOrder, reorderNumbers, reorderError, usedStepEditError, deleteStepError, newStepPositionError, suggestMachineStep, suggestManualStep, entryStepError } from './routeRules'
 
 const route = [
   { id: 'a', step_no: 1, step_type: 'MACHINE', operation: 'Turning', default_machine_id: 'm1' },
@@ -32,10 +32,36 @@ describe('route editing', () => {
     expect(operationOptions('JOBWORK', lists, '').map((o) => o.value)).toEqual(['Plating'])
     expect(operationOptions('JOBWORK', lists, 'Blackening')[0]).toEqual({ value: 'Blackening', label: 'Blackening (not in Job Work Master)' })
   })
-  it('move up/down swaps step numbers via a temporary one', () => {
-    expect(swapPlan(route, 1, -1)).toEqual([{ id: 'b', step_no: 6 }, { id: 'a', step_no: 2 }, { id: 'b', step_no: 1 }])
-    expect(swapPlan(route, 0, -1)).toBeNull()
-    expect(swapPlan(route, 4, 1)).toBeNull()
+})
+
+describe('steps in use', () => {
+  const used = new Set([1, 2])
+  it('move up/down = new id order; existing numbers handed out in that order', () => {
+    expect(moveOrder(route, 3, -1)).toEqual(['a', 'b', 'd', 'c', 'e'])
+    expect(moveOrder(route, 0, -1)).toBeNull()
+    expect(moveOrder([...route, { id: null, step_no: 9 }], 0, 1)).toBeNull() // unsaved row present
+    const gaps = [{ id: 'x', step_no: 1 }, { id: 'y', step_no: 5 }, { id: 'z', step_no: 7 }]
+    expect([...reorderNumbers(gaps, ['x', 'z', 'y']).entries()]).toEqual([['x', 1], ['z', 5], ['y', 7]])
+  })
+  it('unused steps can be reordered; a used step can not move', () => {
+    expect(reorderError(route, moveOrder(route, 3, -1), used)).toBeNull() // swap 3 and 4
+    expect(reorderError(route, moveOrder(route, 1, 1), used)).toMatch(/Step 2 already has .* can't move/)
+  })
+  it('used step: number and type locked, operation may change', () => {
+    expect(usedStepEditError(route[0], { ...route[0], step_no: '6' }, used)).toMatch(/can't change/)
+    expect(usedStepEditError(route[0], { ...route[0], step_type: 'MANUAL' }, used)).toMatch(/can't change/)
+    expect(usedStepEditError(route[0], { ...route[0], operation: 'Facing' }, used)).toBeNull()
+    expect(usedStepEditError(route[2], { ...route[2], step_no: '8' }, used)).toBeNull()
+  })
+  it('used step can not be deleted; unused / unsaved can', () => {
+    expect(deleteStepError(route[1], used)).toMatch(/can't be removed -- set it inactive/)
+    expect(deleteStepError(route[2], used)).toBeNull()
+    expect(deleteStepError({ id: null, step_no: 1 }, used)).toBeNull()
+  })
+  it('new steps go after the last used step', () => {
+    expect(newStepPositionError({ id: null, step_no: '2' }, used)).toBe('New steps must come after step 2 (the last step with entries).')
+    expect(newStepPositionError({ id: null, step_no: '6' }, used)).toBeNull()
+    expect(newStepPositionError({ id: null, step_no: '1' }, new Set())).toBeNull()
   })
 })
 
