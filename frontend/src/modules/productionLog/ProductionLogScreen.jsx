@@ -6,6 +6,7 @@ import Banner from '../../components/Banner'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { machinesApi } from '../../data/queries/machines'
 import { productsApi } from '../../data/queries/products'
+import { cycleTimesApi } from '../../data/queries/cycleTimes'
 import { employeesApi } from '../../data/queries/employees'
 import { reasonsApi } from '../../data/queries/reasons'
 import { listLogsForDate, insertLog, updateLog } from '../../data/queries/productionLogs'
@@ -14,14 +15,14 @@ import { dbErrorMessage } from '../../utils/dbErrors'
 import { canWrite as canWriteModule } from '../../utils/constants'
 import { todayISO } from '../../utils/dates'
 import { toOptions } from '../../utils/masterOptions'
-import { buildGrid, emptyRow, isRowEmpty, checkGrid, toPayload, rowFromLog, daySummary, missingMachines, yesterdayISO } from './productionLogRules'
+import { buildGrid, emptyRow, isRowEmpty, checkGrid, cycleTimeLookup, toPayload, rowFromLog, daySummary, missingMachines, yesterdayISO } from './productionLogRules'
 
 const CELL = 'w-full min-w-0 rounded border border-slate-300 px-1.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-brandblue/30 disabled:bg-slate-50 disabled:text-slate-600'
 const NUM = `${CELL} text-right`
 const fmt = (n) => (n === null || n === undefined ? '—' : n.toLocaleString('en-IN'))
 
 export default function ProductionLogScreen({ role }) {
-  const canWrite = canWriteModule('production-log', role)
+  const canWrite = canWriteModule('production', role)
   const [date, setDate] = useState(yesterdayISO)
   const [masters, setMasters] = useState(null) // { machines, products, employees, reasons }
   const [rows, setRows] = useState([])
@@ -35,8 +36,8 @@ export default function ProductionLogScreen({ role }) {
 
   // Masters once; logs per date.
   useEffect(() => {
-    Promise.all([machinesApi.list(), productsApi.list(), employeesApi.list(), reasonsApi.list()])
-      .then(([machines, products, employees, reasons]) => setMasters({ machines, products, employees, reasons }))
+    Promise.all([machinesApi.list(), productsApi.list(), employeesApi.list(), reasonsApi.list(), cycleTimesApi.list()])
+      .then(([machines, products, employees, reasons, cycleTimes]) => setMasters({ machines, products, employees, reasons, cycleTimes }))
       .catch((e) => setLoadError(dbErrorMessage(e, 'Could not load masters.')))
   }, [])
 
@@ -65,6 +66,7 @@ export default function ProductionLogScreen({ role }) {
     return {
       machinesById: new Map(masters.machines.map((m) => [m.id, m])),
       productsById: new Map(masters.products.map((p) => [p.id, p])),
+      cycleTimes: cycleTimeLookup(masters.cycleTimes),
       productOptions: toOptions(masters.products, 'part_no'),
       operatorOptions: toOptions(masters.employees, 'code'),
       rejectionOptions: active(masters.reasons).filter((r) => r.reason_type === 'REJECTION').map((r) => ({ value: r.id, label: r.reason })),
@@ -100,7 +102,7 @@ export default function ProductionLogScreen({ role }) {
 
   function handleSaveAll() {
     setBanner(null)
-    const checked = checkGrid(rows, lookups.machinesById, lookups.productsById)
+    const checked = checkGrid(rows, lookups.machinesById, lookups.cycleTimes)
     const nextStatus = Object.fromEntries(checked.map((c) => [c.row.key, { errors: c.errors, warnings: c.warnings }]))
     setStatus(nextStatus)
     if (checked.length === 0) {
@@ -149,7 +151,7 @@ export default function ProductionLogScreen({ role }) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <PageHeader title="Production Log" subtitle={canWrite ? 'Daily machine-wise entry' : 'Read-only access'} />
+      <PageHeader title="Production Data Entry" subtitle={canWrite ? 'Daily machine-wise entry' : 'Read-only access'} />
       <ConfirmDialog
         open={Boolean(confirm)}
         tone="notice"
@@ -168,7 +170,7 @@ export default function ProductionLogScreen({ role }) {
             ))}
           </span>
         }
-        onConfirm={() => saveRows(checkGrid(rows, lookups.machinesById, lookups.productsById))}
+        onConfirm={() => saveRows(checkGrid(rows, lookups.machinesById, lookups.cycleTimes))}
         onClose={() => setConfirm(null)}
       />
 

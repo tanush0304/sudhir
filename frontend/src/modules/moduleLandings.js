@@ -1,0 +1,46 @@
+import {
+  BarChart3,
+  Box,
+  ClipboardCheck,
+  ClipboardList,
+  Cog,
+  Download,
+  Factory,
+  FileSpreadsheet,
+  Handshake,
+  ListChecks,
+  MessageSquareWarning,
+  ShieldCheck,
+  Truck,
+  Timer,
+  TriangleAlert,
+  UserCog,
+  Users,
+  UsersRound,
+} from 'lucide-react'
+import { visibleSubItems } from '../utils/constants'
+import { moduleTheme, rotatedTheme } from '../theme/moduleTheme'
+
+// Icon per landing tile; labels and descriptions come from NAV_ITEMS.
+const TILE_ICONS = {
+  masters: { employee: Users, customer: UsersRound, vendor: Handshake, 'job-work': Cog, machine: Factory, product: Box, 'cycle-time': Timer, reasons: TriangleAlert, users: UserCog },
+  'customer-order': { schedule: FileSpreadsheet, 'po-summary': ClipboardList },
+  production: { 'production-data-entry': ListChecks },
+  'job-order': { dispatch: Truck, receipt: Download },
+  quality: { inspection: ShieldCheck, complaint: MessageSquareWarning },
+  stores: { 'fg-despatch': ClipboardCheck },
+  dashboard: { dashboard: BarChart3 },
+}
+
+/** Landing tiles for a module: every sub-screen `role` may open, in menu
+ * order, as { key, subKey, label, description, icon, theme }. Masters rotates
+ * through the module accents card by card (as in the demo); other modules use
+ * their own colour. */
+export function landingTiles(moduleKey, role) {
+  return visibleSubItems(moduleKey, role).map((s, i) => ({
+    ...s,
+    subKey: s.key,
+    icon: TILE_ICONS[moduleKey]?.[s.key],
+    theme: moduleKey === 'masters' ? rotatedTheme(i) : moduleTheme(moduleKey),
+  }))
+}

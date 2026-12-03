@@ -60,6 +60,10 @@ const UNIQUE_LABELS = {
   employee_code: 'Employee Code',
   'reason_type, reason': 'Reason',
   'product_id, step_no': 'Step No',
+  process: 'Process',
+  // whole-message entries: (values) => text
+  'product_id, machine_id': () => 'This product already has a cycle time on this machine -- edit that one instead.',
+  'customer_id, product_id, month': () => 'This customer already has a schedule for this product and month -- edit that one instead.',
 }
 
 /** "Part No PART-001 already exists." from a 23505's details
@@ -69,6 +73,7 @@ export function uniqueViolationMessage(details) {
   if (!m) return null
   const [, cols, value] = m
   const label = UNIQUE_LABELS[cols] ?? cols.replace(/_/g, ' ')
+  if (typeof label === 'function') return label(value)
   // composite keys: show only the last value (e.g. the reason text, the step no)
   const shown = cols.includes(',') ? value.split(',').pop().trim() : value
   return `${label} ${shown} already exists.`

@@ -120,17 +120,29 @@ export function rowErrors(row, others = []) {
   return errors
 }
 
+/** Active "cycle time master" rows as Map<"productId|machineId", seconds>. */
+export function cycleTimeLookup(rows) {
+  return new Map(rows.filter((r) => r.is_active !== false).map((r) => [`${r.product_id}|${r.machine_id}`, Number(r.cycle_time_sec)]))
+}
+
+/** Cycle time (sec) for the row's product on the row's machine, from
+ * cycleTimes = Map<"productId|machineId", seconds> (active "cycle time master"
+ * rows); undefined when there is none -- then no capacity warning. */
+export function cycleTimeFor(cycleTimes, row) {
+  return cycleTimes?.get(`${row.product_id}|${row.machine_id}`)
+}
+
 /**
  * Non-blocking warnings for one filled row (user confirms to continue).
- * machine: { default_product_id }, product: { cycle_time_sec } | undefined.
+ * machine: { default_product_id }; cycleTimeSec: this product on this machine (or undefined).
  */
-export function rowWarnings(row, machine, product) {
+export function rowWarnings(row, machine, cycleTimeSec) {
   const warnings = []
   if (machine?.default_product_id && row.product_id && row.product_id !== machine.default_product_id) {
     warnings.push("Product differs from the machine's default product.")
   }
   if (num(row.rejected_qty) > num(row.produced_qty)) warnings.push('Rejected is more than produced.')
-  const cap = capacity(row, product?.cycle_time_sec)
+  const cap = capacity(row, cycleTimeSec)
   if (cap !== null && num(row.produced_qty) > cap) warnings.push(`Produced is more than capacity (${cap}).`)
   if (num(row.downtime_min) + num(row.lunch_min) > num(row.shift_hours) * 60) warnings.push('Downtime + lunch is more than the shift minutes.')
   return warnings
@@ -157,12 +169,12 @@ export function toPayload(row, entryDate) {
 
 /** Splits the grid into rows to save (filled) and checks them all.
  * Returns [{ row, errors, warnings }] for filled rows only. */
-export function checkGrid(rows, machinesById, productsById) {
+export function checkGrid(rows, machinesById, cycleTimes) {
   const filled = rows.filter((r) => !isRowEmpty(r))
   return filled.map((row) => ({
     row,
     errors: rowErrors(row, filled.filter((o) => o !== row)),
-    warnings: rowWarnings(row, machinesById.get(row.machine_id), productsById.get(row.product_id)),
+    warnings: rowWarnings(row, machinesById.get(row.machine_id), cycleTimeFor(cycleTimes, row)),
   }))
 }
 

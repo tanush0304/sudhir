@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import PageHeader from './PageHeader'
 import ActionToolbar from './ActionToolbar'
-import FormSection, { Field, TextInput, SelectInput } from './FormSection'
+import FormSection, { Field, TextInput, SelectInput, AutoFillBox } from './FormSection'
 import RecordsList from './RecordsList'
 import SearchableSelect from './SearchableSelect'
 import TimeInput12 from './TimeInput12'
@@ -45,8 +45,16 @@ const WIDTH_CLASS = {
  * allowCreate: false hides New (rows created elsewhere, e.g. "app users").
  * api.deactivate(pk, isActive): when given (and no api.remove), the Delete
  *   button becomes Deactivate / Reactivate on form.is_active -- no hard delete.
- * Field extras: type 'searchSelect' (SearchableSelect), readOnly (shown, never
- *   edited or saved). Only section field keys (minus readOnly) are saved.
+ * Field extras: type 'searchSelect' (SearchableSelect), type 'month' (month
+ *   picker; stored as the first day, YYYY-MM-01), type 'display' with
+ *   value(form) (an auto-filled box, e.g. the picked product's name; never
+ *   saved), readOnly (shown, never
+ *   edited or saved), options as a function (form) => options (e.g. products
+ *   of the picked customer). Only section field keys (minus readOnly) are saved.
+ * validateExtra(cleaned, { mode, records }): extra check after the built-in
+ *   ones -> { error, field } or null.
+ * filterRecords(rows) + listFilters (node): extra list filters, shown above the
+ *   list; also applied to the Excel / PDF export.
  */
 export default function MasterFormScreen({
   title,
@@ -61,6 +69,9 @@ export default function MasterFormScreen({
   recordType = 'record',
   nameField,
   codeField,
+  validateExtra,
+  filterRecords,
+  listFilters,
   canWrite = true,
   allowCreate = true,
   renderAfterSections, // optional ({ form, mode, nextNumber }) => extra card(s) under the sections (own save); nextNumber = sections.length + 1
@@ -145,6 +156,8 @@ export default function MasterFormScreen({
         if (error) return { error, field: f.key }
       }
     }
+    const extra = validateExtra?.(cleaned, { mode, records })
+    if (extra?.error) return extra
     return { cleaned }
   }
 
@@ -163,7 +176,7 @@ export default function MasterFormScreen({
       // null -- "" is rejected for numeric, date and boolean columns.
       // Only the form's own (editable) fields go to the DB -- never the pk,
       // timestamps or joined display columns from the list query.
-      const editable = fields.filter((f) => !f.readOnly)
+      const editable = fields.filter((f) => !f.readOnly && f.type !== 'display')
       const picked = Object.fromEntries(editable.map((f) => [f.key, cleaned[f.key]]))
       const typed = withTypedFields(picked, typedKeysFromFields(editable))
       // Blank optional values -> null: "" is not a valid uuid/date, and two ""
@@ -230,7 +243,7 @@ export default function MasterFormScreen({
     exportToPdf(listColumns, filteredRecords, title, exportFilename ?? 'export')
   }
 
-  const filteredRecords = records.filter((r) => {
+  const filteredRecords = (filterRecords ? filterRecords(records) : records).filter((r) => {
     if (!listSearch) return true
     const q = listSearch.toLowerCase()
     return searchFields.some((key) => String(r[key] ?? '').toLowerCase().includes(q))
@@ -273,9 +286,11 @@ export default function MasterFormScreen({
               subtitle={section.subtitle}
               columns={section.columns ?? 2}
             >
-              {section.fields.map((f) => (
+              {section.fields.map((f) => ({ ...f, options: typeof f.options === 'function' ? f.options(form) : f.options })).map((f) => (
                 <Field key={f.key} name={f.key} label={f.label} required={f.required} width={f.width ?? (f.colSpan ? 'long' : 'medium')} className={f.fullWidth ? 'basis-full' : ''}>
-                  {f.type === 'searchSelect' ? (
+                  {f.type === 'display' ? (
+                    <AutoFillBox value={f.value?.(form)} unit={f.unit} />
+                  ) : f.type === 'searchSelect' ? (
                     <SearchableSelect
                       value={form[f.key] ?? ''}
                       onChange={handleField(f.key)}
@@ -296,6 +311,13 @@ export default function MasterFormScreen({
                       onChange={handleField(f.key)}
                       disabled={readOnly || f.readOnly || !canWrite || (f.lockOnEdit && pkLocked)}
                       options={mergeOptions(f.options ?? [], records.map((r) => r[f.key]))}
+                    />
+                  ) : f.type === 'month' ? (
+                    <TextInput
+                      type="month"
+                      value={String(form[f.key] ?? '').slice(0, 7)}
+                      onChange={(e) => setForm((prev) => ({ ...prev, [f.key]: e.target.value ? `${e.target.value}-01` : '' }))}
+                      disabled={readOnly || f.readOnly || !canWrite || (f.lockOnEdit && pkLocked)}
                     />
                   ) : f.type === 'time12' ? (
                     <TimeInput12
@@ -320,6 +342,7 @@ export default function MasterFormScreen({
 
         {renderAfterSections?.({ form, mode, canWrite, nextNumber: sections.length + 1 })}
 
+        {listFilters}
         <RecordsList
           title={`${title} List`}
           columns={listColumns}

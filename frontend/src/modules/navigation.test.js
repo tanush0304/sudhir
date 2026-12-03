@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { NAV_ITEMS, canWrite, visibleSubItems, subItemLabel } from '../utils/constants'
+import { landingTiles } from './moduleLandings'
+import { SCREENS } from './ModuleScreen'
+import { MODULE_THEME } from '../theme/moduleTheme'
+
+const subs = (key) => NAV_ITEMS.find((n) => n.key === key).subItems.map((s) => s.label)
+
+describe('navigation (demo order and naming)', () => {
+  it('modules in demo order', () => {
+    expect(NAV_ITEMS.map((n) => n.label)).toEqual(['Masters', 'Customer Orders', 'Production', 'Jobwork', 'Quality', 'Stores', 'Reports & Dashboard'])
+  })
+  it('sub-screens', () => {
+    expect(subs('masters')).toEqual(['Employee Master', 'Customer Master', 'Vendor Master', 'Job Work Master', 'Machine Master', 'Product Master', 'Cycle Time Master', 'Reasons Master', 'User Management'])
+    expect(subs('customer-order')).toEqual(['Customer PO / Schedule', 'PO Summary'])
+    expect(subs('production')).toEqual(['Production Data Entry'])
+    expect(subs('job-order')).toEqual(['Despatch', 'Receipt'])
+    expect(subs('quality')).toEqual(['Final Inspection', 'Customer Complaint'])
+    expect(subs('stores')).toEqual(['Finished Goods Despatch'])
+    expect(subs('dashboard')).toEqual(['Dashboard'])
+  })
+  it('every module has a colour and every landing tile an icon', () => {
+    for (const m of NAV_ITEMS) {
+      expect(MODULE_THEME[m.key]).toBeTruthy()
+      for (const t of landingTiles(m.key, 'admin')) expect(t.icon, `${m.key}/${t.key}`).toBeTruthy()
+    }
+  })
+  it('built screens are wired; the rest stay placeholders', () => {
+    expect(Object.keys(SCREENS.masters)).toHaveLength(9)
+    expect(SCREENS.masters['cycle-time']).toBeTruthy()
+    expect(Object.keys(SCREENS['customer-order'])).toEqual(['schedule', 'po-summary'])
+    expect(Object.keys(SCREENS['job-order'])).toEqual(['dispatch', 'receipt'])
+    expect(SCREENS.quality).toBeUndefined()
+    expect(subItemLabel('job-order', 'dispatch')).toBe('Despatch')
+  })
+})
+
+describe('roles', () => {
+  const writers = (key) => ['admin', 'data_entry', 'stores', 'quality', 'accounts', 'operator', 'viewer'].filter((r) => canWrite(key, r))
+  it('write access per module', () => {
+    expect(writers('masters')).toEqual(['admin'])
+    expect(writers('customer-order')).toEqual(['admin', 'accounts'])
+    expect(writers('production')).toEqual(['admin', 'data_entry', 'operator'])
+    expect(writers('job-order')).toEqual(['admin', 'stores'])
+    expect(writers('quality')).toEqual(['admin', 'quality'])
+    expect(writers('stores')).toEqual(['admin', 'stores', 'accounts'])
+    expect(writers('dashboard')).toEqual([])
+  })
+  it('old module keys no longer grant anything', () => {
+    expect(canWrite('production-log', 'admin')).toBe(false)
+    expect(canWrite('job-work', 'admin')).toBe(false)
+  })
+  it('viewer sees every screen except User Management', () => {
+    expect(visibleSubItems('masters', 'viewer').map((s) => s.key)).not.toContain('users')
+    expect(visibleSubItems('masters', 'admin').map((s) => s.key)).toContain('users')
+    for (const m of NAV_ITEMS.filter((n) => n.key !== 'masters')) expect(visibleSubItems(m.key, 'viewer')).toHaveLength(m.subItems.length)
+  })
+})

@@ -1,28 +1,24 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabaseClient'
 import Sidebar from './components/Sidebar'
 import LoginScreen from './components/LoginScreen'
 import NoAccessScreen from './components/NoAccessScreen'
-import PlaceholderPage from './components/PlaceholderPage'
 import ModuleErrorBoundary from './components/ModuleErrorBoundary'
 import MainMenu from './modules/MainMenu'
+import ModuleScreen from './modules/ModuleScreen'
 import { ModuleThemeProvider } from './components/ModuleTheme'
 import { headerBreadcrumb } from './utils/breadcrumb'
 import { PageHeaderBandProvider } from './components/PageHeader'
 import { getMyAppUser, hasAppAccess } from './data/queries/appUsers'
-import { NAV_ITEMS, canWrite } from './utils/constants'
+import { NAV_ITEMS, subItemLabel, visibleSubItems } from './utils/constants'
 import { authTransition } from './utils/authTransition'
-
-// Lazy: Masters pulls in the Excel/PDF export libraries.
-const MastersModule = lazy(() => import('./modules/masters/MastersModule'))
-const ProductionLogScreen = lazy(() => import('./modules/productionLog/ProductionLogScreen'))
 
 function App() {
   const [session, setSession] = useState(undefined) // undefined = still checking, null = signed out
   // undefined = still resolving; otherwise the user's "app users" row
   const [appUser, setAppUser] = useState(undefined)
   const [noAccess, setNoAccess] = useState(false)
-  const [activeKey, setActiveKey] = useState('dashboard')
+  const [activeKey, setActiveKey] = useState('masters')
   const [activeSubKey, setActiveSubKey] = useState(null)
   const [showMainMenu, setShowMainMenu] = useState(true)
 
@@ -72,10 +68,13 @@ function App() {
     // session but must not re-run this.
   }, [userId])
 
+  // A module click opens its landing tiles -- or, when the role can see only
+  // one screen in it (Production, Stores, Dashboard), that screen directly.
   function handleSelect(key) {
     setShowMainMenu(false)
     setActiveKey(key)
-    setActiveSubKey(null)
+    const subs = visibleSubItems(key, appUser?.role)
+    setActiveSubKey(subs.length === 1 ? subs[0].key : null)
   }
 
   function handleSelectSub(topKey, subKey) {
@@ -117,15 +116,9 @@ function App() {
         <PageHeaderBandProvider breadcrumb={headerBreadcrumb(module.key, activeSubKey, () => handleSelect(module.key))}>
           {/* min-w-0 lets every screen shrink to the space beside the sidebar. */}
           <div className="bg-page flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <ModuleErrorBoundary key={`${module.key}/${activeSubKey ?? ''}`} title={module.label}>
+            <ModuleErrorBoundary key={`${module.key}/${activeSubKey ?? ''}`} title={subItemLabel(module.key, activeSubKey) || module.label}>
             <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-gray-400">Loading...</div>}>
-            {module.key === 'masters' ? (
-              <MastersModule key={activeSubKey ?? 'landing'} activeTab={activeSubKey} role={role} onSelect={(subKey) => handleSelectSub('masters', subKey)} />
-            ) : module.key === 'production-log' ? (
-              <ProductionLogScreen role={role} />
-            ) : (
-              <PlaceholderPage title={module.label} readOnly={!canWrite(module.key, role)} />
-            )}
+              <ModuleScreen key={`${module.key}/${activeSubKey ?? ''}`} moduleKey={module.key} subKey={activeSubKey} role={role} onSelectSub={handleSelectSub} />
             </Suspense>
             </ModuleErrorBoundary>
           </div>

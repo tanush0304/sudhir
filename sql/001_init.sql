@@ -2,7 +2,7 @@
 -- 001_init.sql  —  Production & Dispatch Data System (initial schema)
 -- Run once in Supabase SQL Editor on a fresh project.
 -- Table names are lowercase with spaces -> always "double-quote" them.
--- RLS policies -> 002_rls.sql   |   Grants -> 003_grants.sql   |   Stock / PPM views -> 004 (planned)
+-- RLS policies -> 002_rls.sql   |   Grants -> 003_grants.sql   |   Stock / PPM views -> 007 (planned)
 -- =====================================================================
 
 -- ---------- helper: auto-update updated_at ----------
@@ -61,7 +61,7 @@ create table "products master" (
   name            text not null,
   customer_id     uuid references "customers master"(id),
   raw_material    text,
-  cycle_time_sec  numeric(8,2) check (cycle_time_sec > 0),   -- optional, for efficiency
+  cycle_time_sec  numeric(8,2) check (cycle_time_sec > 0),   -- optional, for efficiency (moved to "cycle time master" and dropped in 006)
   lot_size        integer check (lot_size > 0),               -- job-work send alert
   is_active       boolean not null default true,
   created_at      timestamptz not null default now(),

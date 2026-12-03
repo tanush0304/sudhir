@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Building2, Truck, Package, Cog, AlertTriangle, Users, UserCog } from 'lucide-react'
+import { Building2, Truck, Package, Cog, AlertTriangle, Users, UserCog, Timer } from 'lucide-react'
 import MasterFormScreen from '../../components/MasterFormScreen'
-import ModuleLanding from '../../components/ModuleLanding'
 import ComingSoon from '../../components/ComingSoon'
 import { customersApi } from '../../data/queries/customers'
 import { vendorsApi } from '../../data/queries/vendors'
@@ -9,14 +8,14 @@ import { productsApi } from '../../data/queries/products'
 import { machinesApi } from '../../data/queries/machines'
 import { reasonsApi, REASON_TYPES } from '../../data/queries/reasons'
 import { employeesApi } from '../../data/queries/employees'
+import { jobWorkMasterApi } from '../../data/queries/jobWorkMaster'
+import { cycleTimesApi } from '../../data/queries/cycleTimes'
 import { appUsersApi } from '../../data/queries/appUsers'
 import { NAV_ITEMS, ROLES, canSeeSubItem, canWrite as canWriteModule } from '../../utils/constants'
-import { moduleTheme } from '../../theme/moduleTheme'
 import { YES_NO_OPTIONS } from '../../utils/numericFields'
 import JobWorkStepsSection from './JobWorkStepsSection'
 import { toOptions } from '../../utils/masterOptions'
 
-const ICONS = { customers: Building2, vendors: Truck, products: Package, machines: Cog, reasons: AlertTriangle, employees: Users, users: UserCog }
 
 const STATUS_COLUMN = { key: 'status', label: 'Status', type: 'status' }
 const INTEGER_GT0 = { integer: true, min: 0, minExclusive: true }
@@ -38,27 +37,20 @@ function useOptions(api, codeKey, nameKey) {
 
 const ROLE_OPTIONS = ROLES.map((r) => ({ value: r, label: r.replace('_', ' ') }))
 
-export default function MastersModule({ activeTab, role, onSelect }) {
+/** One master screen (App shows the Masters landing tiles when none is picked). */
+export default function MastersModule({ activeTab, role }) {
   const canWrite = canWriteModule('masters', role)
   const module = NAV_ITEMS.find((n) => n.key === 'masters')
-
-  if (!activeTab) {
-    const tiles = module.subItems
-      .filter((s) => canSeeSubItem(s, role))
-      .map((s) => ({ ...s, icon: ICONS[s.key], theme: moduleTheme('masters') }))
-    return <ModuleLanding title="Masters" tiles={tiles} onSelect={(tile) => onSelect(tile.key)} />
-  }
-
   const sub = module.subItems.find((s) => s.key === activeTab)
   if (!sub || !canSeeSubItem(sub, role)) return <ComingSoon title="Masters" subtitle="You do not have access to this screen." />
 
   const common = { pkField: 'id', canWrite, exportFilename: `${activeTab}.csv` }
   switch (activeTab) {
-    case 'customers':
+    case 'customer':
       return (
         <MasterFormScreen
           {...common}
-          title="Customers"
+          title="Customer Master"
           recordType="customer"
           codeField="code"
           nameField="name"
@@ -82,11 +74,11 @@ export default function MastersModule({ activeTab, role, onSelect }) {
           api={customersApi}
         />
       )
-    case 'vendors':
+    case 'vendor':
       return (
         <MasterFormScreen
           {...common}
-          title="Vendors"
+          title="Vendor Master"
           recordType="vendor"
           codeField={null}
           nameField="name"
@@ -109,15 +101,43 @@ export default function MastersModule({ activeTab, role, onSelect }) {
           api={vendorsApi}
         />
       )
-    case 'products':
+    case 'job-work':
+      return (
+        <MasterFormScreen
+          {...common}
+          title="Job Work Master"
+          recordType="process"
+          codeField="process"
+          nameField="process"
+          emptyForm={{ process: '', description: '', is_active: true }}
+          sections={[
+            {
+              icon: Cog,
+              title: '1. Job Work Process',
+              subtitle: 'Used by the job-work steps in Product Master',
+              width: 'full',
+              fields: [
+                { key: 'process', label: 'Process', required: true },
+                { key: 'description', label: 'Description', colSpan: true },
+              ],
+            },
+          ]}
+          listColumns={[{ key: 'process', label: 'Process' }, { key: 'description', label: 'Description' }, STATUS_COLUMN]}
+          searchFields={['process', 'description', 'status']}
+          api={jobWorkMasterApi}
+        />
+      )
+    case 'product':
       return <ProductsScreen common={common} canWrite={canWrite} />
-    case 'machines':
+    case 'machine':
       return <MachinesScreen common={common} />
+    case 'cycle-time':
+      return <CycleTimeScreen common={common} />
     case 'reasons':
       return (
         <MasterFormScreen
           {...common}
-          title="Reasons"
+          title="Reasons Master"
           recordType="reason"
           codeField={null}
           nameField="reason"
@@ -138,11 +158,11 @@ export default function MastersModule({ activeTab, role, onSelect }) {
           api={reasonsApi}
         />
       )
-    case 'employees':
+    case 'employee':
       return (
         <MasterFormScreen
           {...common}
-          title="Employees"
+          title="Employee Master"
           recordType="employee"
           codeField="code"
           nameField="name"
@@ -169,7 +189,7 @@ export default function MastersModule({ activeTab, role, onSelect }) {
           {...common}
           canWrite={role === 'admin'}
           allowCreate={false}
-          title="Users"
+          title="User Management"
           recordType="user"
           codeField={null}
           nameField="full_name"
@@ -200,45 +220,67 @@ export default function MastersModule({ activeTab, role, onSelect }) {
   }
 }
 
+/** Active job-work processes (from "job work master") as dropdown values. */
+function useProcesses() {
+  const [processes, setProcesses] = useState([])
+  useEffect(() => {
+    let cancelled = false
+    jobWorkMasterApi
+      .list()
+      .then((rows) => !cancelled && setProcesses(rows.filter((r) => r.is_active !== false).map((r) => r.process)))
+      .catch(() => !cancelled && setProcesses([]))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return processes
+}
+
 function ProductsScreen({ common, canWrite }) {
   const customerOptions = useOptions(customersApi, 'code')
   const vendorOptions = useOptions(vendorsApi, null)
+  const processes = useProcesses()
   return (
     <MasterFormScreen
       {...common}
-      title="Products"
+      title="Product Master"
       recordType="product"
       codeField="part_no"
       nameField="name"
-      emptyForm={{ part_no: '', name: '', customer_id: '', raw_material: '', cycle_time_sec: '', lot_size: '', is_active: true }}
+      // Layout follows the demo's Product Master: identity first, then the
+      // product's status/ownership, then the per-product sub-table (job-work
+      // steps here, where the demo had its bill of materials). Cycle time is
+      // per product + machine in Cycle Time Master.
+      emptyForm={{ part_no: '', name: '', customer_id: '', raw_material: '', lot_size: '', is_active: true }}
       sections={[
         {
           icon: Package,
           title: '1. Product Details',
-          width: 'wide',
-          fields: [
-            { key: 'part_no', label: 'Part No', required: true },
-            { key: 'name', label: 'Name', required: true },
-            { key: 'customer_id', label: 'Customer', type: 'searchSelect', options: customerOptions },
-            { key: 'raw_material', label: 'Raw Material' },
-          ],
-        },
-        {
-          icon: Cog,
-          title: '2. Production',
+          subtitle: 'Core product identity',
           width: 'narrow',
           columns: 1,
           fields: [
-            { key: 'cycle_time_sec', label: 'Cycle Time (sec)', type: 'number', number: { min: 0, minExclusive: true, max: 999999.99 } },
+            { key: 'part_no', label: 'Part No', required: true },
+            { key: 'name', label: 'Part Name', required: true },
+          ],
+        },
+        {
+          icon: Package,
+          title: '2. Product Status',
+          subtitle: 'Customer, material and job-work lot size',
+          width: 'wide',
+          fields: [
+            { key: 'customer_id', label: 'Customer', type: 'searchSelect', options: customerOptions },
+            { key: 'raw_material', label: 'Raw Material' },
             { key: 'lot_size', label: 'Job-work Lot Size', type: 'number', number: INTEGER_GT0 },
           ],
         },
       ]}
-      listColumns={[{ key: 'part_no', label: 'Part No' }, { key: 'name', label: 'Name' }, { key: 'customer_label', label: 'Customer' }, { key: 'cycle_time_sec', label: 'Cycle Time (sec)' }, { key: 'lot_size', label: 'Lot Size' }, STATUS_COLUMN]}
+      listColumns={[{ key: 'part_no', label: 'Part No' }, { key: 'name', label: 'Part Name' }, { key: 'customer_label', label: 'Customer' }, { key: 'raw_material', label: 'Raw Material' }, { key: 'lot_size', label: 'Lot Size' }, STATUS_COLUMN]}
       searchFields={['part_no', 'name', 'customer_label', 'raw_material', 'status']}
       api={productsApi}
       renderAfterSections={({ form, nextNumber }) => (
-        <JobWorkStepsSection productId={form.id || null} canWrite={canWrite} vendorOptions={vendorOptions} number={nextNumber} />
+        <JobWorkStepsSection productId={form.id || null} canWrite={canWrite} vendorOptions={vendorOptions} processes={processes} number={nextNumber} />
       )}
     />
   )
@@ -249,7 +291,7 @@ function MachinesScreen({ common }) {
   return (
     <MasterFormScreen
       {...common}
-      title="Machines"
+      title="Machine Master"
       recordType="machine"
       codeField="code"
       nameField="name"
@@ -270,6 +312,63 @@ function MachinesScreen({ common }) {
       listColumns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name' }, { key: 'machine_type', label: 'Type' }, { key: 'default_product_label', label: 'Default Product' }, STATUS_COLUMN]}
       searchFields={['code', 'name', 'machine_type', 'default_product_label', 'status']}
       api={machinesApi}
+    />
+  )
+}
+
+/** Cycle Time Master: one cycle time per product + machine (demo layout:
+ * pick the part, its name fills in, then machine and time). */
+function CycleTimeScreen({ common }) {
+  const [products, setProducts] = useState([])
+  const [machines, setMachines] = useState([])
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([productsApi.list(), machinesApi.list()])
+      .then(([p, m]) => {
+        if (cancelled) return
+        setProducts(p)
+        setMachines(m)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  const productById = new Map(products.map((p) => [p.id, p]))
+  const machineById = new Map(machines.map((m) => [m.id, m]))
+  return (
+    <MasterFormScreen
+      {...common}
+      title="Cycle Time Master"
+      subtitle="Cycle time per product + machine | Used for the capacity warning in Production Data Entry"
+      recordType="cycle time"
+      codeField={null}
+      nameField="part_no"
+      emptyForm={{ product_id: '', machine_id: '', cycle_time_sec: '', is_active: true }}
+      sections={[
+        {
+          icon: Timer,
+          title: '1. Cycle Time Details',
+          subtitle: 'One row per product + machine',
+          width: 'full',
+          columns: 3,
+          fields: [
+            { key: 'product_id', label: 'Part No', required: true, type: 'searchSelect', options: toOptions(products, 'part_no') },
+            { key: 'part_name', label: 'Part Name', type: 'display', value: (form) => productById.get(form.product_id)?.name },
+            { key: 'machine_id', label: 'Machine', required: true, type: 'searchSelect', options: toOptions(machines, 'code') },
+            { key: 'machine_type', label: 'Machine Type', type: 'display', value: (form) => machineById.get(form.machine_id)?.machine_type },
+            { key: 'cycle_time_sec', label: 'Cycle Time (sec)', required: true, type: 'number', number: { min: 0, minExclusive: true, max: 999999.99 } },
+          ],
+        },
+      ]}
+      validateExtra={(cleaned, { records }) =>
+        records.some((r) => r.id !== cleaned.id && r.product_id === cleaned.product_id && r.machine_id === cleaned.machine_id)
+          ? { error: 'This product already has a cycle time on this machine -- edit that one instead.', field: 'machine_id' }
+          : null
+      }
+      listColumns={[{ key: 'part_no', label: 'Part No' }, { key: 'part_name', label: 'Part Name' }, { key: 'machine_label', label: 'Machine' }, { key: 'cycle_time_sec', label: 'Cycle Time (sec)' }, STATUS_COLUMN]}
+      searchFields={['part_no', 'part_name', 'machine_label', 'status']}
+      api={cycleTimesApi}
     />
   )
 }

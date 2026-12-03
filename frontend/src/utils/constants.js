@@ -1,31 +1,75 @@
 // Roles stored in "app users".role (see sql/001_init.sql).
 export const ROLES = ['admin', 'data_entry', 'stores', 'quality', 'accounts', 'operator', 'viewer']
 
-// Sidebar / Main Menu modules. `writeRoles` mirrors the insert/update RLS
-// policies in sql/002_rls.sql. Every active user (including `viewer`) can open
-// every page; anyone not in `writeRoles` sees it read-only.
+// Sidebar / Main Menu modules, in the demo app's order and naming.
+// `writeRoles` mirrors the insert/update RLS policies in sql/002_rls.sql (and
+// 005 for "job work master"). Every active user (including `viewer`) can open
+// every page; anyone not in `writeRoles` sees it read-only. A sub-item with
+// `roles` is hidden from everyone else (User Management: admin only).
+// Clicking a module opens its landing tiles; a module with a single screen
+// opens that screen directly.
 export const NAV_ITEMS = [
-  { key: 'dashboard', label: 'Dashboard', writeRoles: [] },
   {
     key: 'masters',
     label: 'Masters',
     writeRoles: ['admin'],
     subItems: [
-      { key: 'customers', label: 'Customers', description: 'Customer codes, names and GST details.' },
-      { key: 'vendors', label: 'Vendors', description: 'Job-work vendors and their processes.' },
-      { key: 'products', label: 'Products', description: 'Parts, cycle time, lot size and job-work steps.' },
-      { key: 'machines', label: 'Machines', description: 'Machines and their default product.' },
-      { key: 'reasons', label: 'Reasons', description: 'Rejection and downtime reasons.' },
-      { key: 'employees', label: 'Employees', description: 'Operators (names only, no login).' },
-      // Admin only: role / active / access-until of signed-up users.
-      { key: 'users', label: 'Users', description: 'Roles and access for app users.', roles: ['admin'] },
+      { key: 'employee', label: 'Employee Master', description: 'Manage operator names and codes.' },
+      { key: 'customer', label: 'Customer Master', description: 'Manage customer details and GST information.' },
+      { key: 'vendor', label: 'Vendor Master', description: 'Manage job-work vendor details.' },
+      { key: 'job-work', label: 'Job Work Master', description: 'Manage job-work processes (plating, heat treatment...).' },
+      { key: 'machine', label: 'Machine Master', description: 'Manage machines and their default product.' },
+      { key: 'product', label: 'Product Master', description: 'Manage parts, customer, lot size and job-work steps.' },
+      { key: 'cycle-time', label: 'Cycle Time Master', description: 'Cycle time per product and machine.' },
+      { key: 'reasons', label: 'Reasons Master', description: 'Manage rejection and downtime reasons.' },
+      { key: 'users', label: 'User Management', description: 'Roles and access for app users.', roles: ['admin'] },
     ],
   },
-  { key: 'production-log', label: 'Production Log', writeRoles: ['admin', 'data_entry', 'operator'] },
-  { key: 'job-work', label: 'Job Work', writeRoles: ['admin', 'stores'] },
-  { key: 'final-inspection', label: 'Final Inspection', writeRoles: ['admin', 'quality'] },
-  { key: 'invoices', label: 'Invoices', writeRoles: ['admin', 'accounts', 'stores'] },
-  { key: 'complaints', label: 'Complaints', writeRoles: ['admin', 'quality'] },
+  {
+    key: 'customer-order',
+    label: 'Customer Orders',
+    writeRoles: ['admin', 'accounts'],
+    subItems: [
+      { key: 'schedule', label: 'Customer PO / Schedule', description: 'Monthly scheduled quantities per customer and part.' },
+      { key: 'po-summary', label: 'PO Summary', description: 'Scheduled vs dispatched and balance, by month.' },
+    ],
+  },
+  {
+    key: 'production',
+    label: 'Production',
+    writeRoles: ['admin', 'data_entry', 'operator'],
+    subItems: [{ key: 'production-data-entry', label: 'Production Data Entry', description: 'Daily machine-wise production entries.' }],
+  },
+  {
+    key: 'job-order',
+    label: 'Jobwork',
+    writeRoles: ['admin', 'stores'],
+    subItems: [
+      { key: 'dispatch', label: 'Despatch', description: 'Outward DCs: send parts to job-work vendors.' },
+      { key: 'receipt', label: 'Receipt', description: 'Inward DCs: receive parts back from vendors.' },
+    ],
+  },
+  {
+    key: 'quality',
+    label: 'Quality',
+    writeRoles: ['admin', 'quality'],
+    subItems: [
+      { key: 'inspection', label: 'Final Inspection', description: 'Final inspection results and rejections.' },
+      { key: 'complaint', label: 'Customer Complaint', description: 'Customer complaints against invoices.' },
+    ],
+  },
+  {
+    key: 'stores',
+    label: 'Stores',
+    writeRoles: ['admin', 'accounts', 'stores'],
+    subItems: [{ key: 'fg-despatch', label: 'Finished Goods Despatch', description: 'Invoices and finished goods despatch.' }],
+  },
+  {
+    key: 'dashboard',
+    label: 'Reports & Dashboard',
+    writeRoles: [],
+    subItems: [{ key: 'dashboard', label: 'Dashboard', description: 'Production, inspection and despatch at a glance.' }],
+  },
 ]
 
 /** A module's display label from NAV_ITEMS. */
@@ -33,7 +77,7 @@ export function moduleLabel(topKey) {
   return NAV_ITEMS.find((n) => n.key === topKey)?.label ?? ''
 }
 
-/** A sub-screen's display label from NAV_ITEMS (none yet; kept for later). */
+/** A sub-screen's display label from NAV_ITEMS. */
 export function subItemLabel(topKey, subKey) {
   return NAV_ITEMS.find((n) => n.key === topKey)?.subItems?.find((s) => s.key === subKey)?.label ?? ''
 }
@@ -81,4 +125,11 @@ export const STATUS_COLORS = {
   OPEN: 'bg-blue-100 text-blue-800',
   CLOSED: 'bg-gray-100 text-gray-700',
   'No entry': 'bg-gray-100 text-gray-600',
+  'On track': 'bg-blue-100 text-blue-800',
+  Behind: 'bg-red-100 text-red-800',
+}
+
+/** Sub-screens of a module that `role` may open, in menu order. */
+export function visibleSubItems(moduleKey, role) {
+  return (NAV_ITEMS.find((n) => n.key === moduleKey)?.subItems ?? []).filter((s) => canSeeSubItem(s, role))
 }

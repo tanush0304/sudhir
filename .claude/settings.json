@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "additionalDirectories": ["C:/msme_demo"],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/.env*)",
+      "Edit(//c/msme_demo/**)",
+      "Write(//c/msme_demo/**)",
+      "Bash(*.env*)",
+      "Bash(rm *msme_demo*)",
+      "Bash(mv *msme_demo*)",
+      "Bash(git *msme_demo*)"
+    ]
+  }
+}

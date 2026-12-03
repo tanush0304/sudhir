@@ -1,0 +1,135 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import PageHeader from '../../components/PageHeader'
+import Banner from '../../components/Banner'
+import { productsApi } from '../../data/queries/products'
+import { vendorsApi } from '../../data/queries/vendors'
+import { listDispatches, listReceipts, listAllJobWorkSteps, listProductionForJobWork } from '../../data/queries/jobWork'
+import { dbErrorMessage } from '../../utils/dbErrors'
+import { canWrite as canWriteModule } from '../../utils/constants'
+import { toOptions } from '../../utils/masterOptions'
+import { receiptTotals, productionTotals, firstProductionDates, pendingQty } from './jobWorkRules'
+import OutwardDcTab from './OutwardDcTab'
+import InwardDcTab from './InwardDcTab'
+
+
+/** DC status from what has come back: Sent -> Partially Received -> Received. */
+export function dcStatus(dispatch, totals) {
+  const t = totals.get(dispatch.id)
+  if (!t || t.received + t.rejected === 0) return 'Sent'
+  return pendingQty(dispatch, totals) > 0 ? 'Partially Received' : 'Received'
+}
+
+const TITLES = { dispatch: 'Despatch', receipt: 'Receipt' }
+
+/** Jobwork > Despatch (outward DCs) or Receipt (inward DCs), by `screen`. */
+export default function JobWorkModule({ role, screen = 'dispatch' }) {
+  const canWrite = canWriteModule('job-order', role)
+  const [raw, setRaw] = useState(null)
+  const [loadError, setLoadError] = useState(null)
+
+  const reload = useCallback(async () => {
+    setLoadError(null)
+    try {
+      const [products, vendors, steps, dispatches, receipts, logs] = await Promise.all([
+        productsApi.list(),
+        vendorsApi.list(),
+        listAllJobWorkSteps(),
+        listDispatches(),
+        listReceipts(),
+        listProductionForJobWork(),
+      ])
+      setRaw({ products, vendors, steps, dispatches, receipts, logs })
+    } catch (e) {
+      setLoadError(dbErrorMessage(e, 'Could not load job work data.'))
+    }
+  }, [])
+
+  useEffect(() => {
+    reload()
+  }, [reload])
+
+  // Everything both tabs derive from the raw rows, computed once per load.
+  const data = useMemo(() => {
+    if (!raw) return null
+    const productsById = new Map(raw.products.map((p) => [p.id, p]))
+    const vendorsById = new Map(raw.vendors.map((v) => [v.id, v]))
+    const stepsByProduct = new Map()
+    for (const s of raw.steps) {
+      if (!stepsByProduct.has(s.product_id)) stepsByProduct.set(s.product_id, [])
+      stepsByProduct.get(s.product_id).push(s)
+    }
+    const totals = receiptTotals(raw.receipts)
+    const productLabel = (id) => {
+      const p = productsById.get(id)
+      return p ? `${p.part_no} – ${p.name}` : ''
+    }
+    const vendorLabel = (id) => vendorsById.get(id)?.name ?? ''
+    const stepLabel = (productId, stepNo) => {
+      const s = stepsByProduct.get(productId)?.find((x) => Number(x.step_no) === Number(stepNo))
+      return s ? `${s.step_no} – ${s.process}` : String(stepNo ?? '')
+    }
+    // Outward DC rows with their running totals, for lists / pickers / export.
+    const dispatchRows = raw.dispatches.map((d) => {
+      const t = totals.get(d.id) ?? { received: 0, rejected: 0 }
+      return {
+        ...d,
+        product_label: productLabel(d.product_id),
+        vendor_label: vendorLabel(d.vendor_id),
+        step_label: stepLabel(d.product_id, d.step_no),
+        received: t.received,
+        rejected: t.rejected,
+        pending: pendingQty(d, totals),
+        status: dcStatus(d, totals),
+      }
+    })
+    const dispatchById = new Map(dispatchRows.map((d) => [d.id, d]))
+    const receiptRows = raw.receipts.map((r) => {
+      const d = dispatchById.get(r.dispatch_id)
+      return {
+        ...r,
+        dc_no: d?.dc_no ?? '',
+        dc_date: d?.dc_date ?? '',
+        product_id: d?.product_id ?? '',
+        vendor_id: d?.vendor_id ?? '',
+        product_label: d?.product_label ?? '',
+        vendor_label: d?.vendor_label ?? '',
+        step_label: d?.step_label ?? '',
+      }
+    })
+    return {
+      ...raw,
+      productsById,
+      vendorsById,
+      stepsByProduct,
+      totals,
+      prodTotals: productionTotals(raw.logs),
+      firstProdDates: firstProductionDates(raw.logs),
+      dispatchRows,
+      dispatchById,
+      receiptRows,
+      productOptions: toOptions(raw.products, 'part_no'),
+      jobWorkProductOptions: toOptions(raw.products.filter((p) => stepsByProduct.has(p.id)), 'part_no'),
+      vendorOptions: toOptions(raw.vendors, null),
+      productLabel,
+      vendorLabel,
+    }
+  }, [raw])
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader title={TITLES[screen] ?? 'Jobwork'} subtitle={canWrite ? (screen === 'receipt' ? 'Inward DCs from job-work vendors' : 'Outward DCs to job-work vendors') : 'Read-only access'} />
+      {loadError && (
+        <div className="p-3">
+          <Banner tone="error" message={loadError} />
+        </div>
+      )}
+      {!data ? (
+        !loadError && <p className="p-4 text-sm text-slate-500">Loading...</p>
+      ) : screen === 'dispatch' ? (
+        <OutwardDcTab data={data} canWrite={canWrite} onSaved={reload} />
+      ) : (
+        <InwardDcTab data={data} canWrite={canWrite} onSaved={reload} />
+      )}
+    </div>
+  )
+}

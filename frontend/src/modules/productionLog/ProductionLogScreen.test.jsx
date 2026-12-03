@@ -13,7 +13,11 @@ vi.mock('../../data/queries/machines', () => ({ machinesApi: { list: vi.fn().moc
   { id: 'm1', code: 'CNC-03', default_product_id: 'p1', is_active: true },
   { id: 'm2', code: 'CNC-06', default_product_id: 'p1', is_active: true },
 ]) } }))
-vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud', cycle_time_sec: 45 }]) } }))
+vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud' }]) } }))
+// Cycle time only for PART-001 on CNC-03 (m1); none on CNC-06 (m2).
+vi.mock('../../data/queries/cycleTimes', () => ({
+  cycleTimesApi: { list: vi.fn().mockResolvedValue([{ id: 'c1', product_id: 'p1', machine_id: 'm1', cycle_time_sec: 45, is_active: true }]) },
+}))
 vi.mock('../../data/queries/employees', () => ({ employeesApi: { list: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'DOWNTIME', reason: 'Breakdown' }]) } }))
 
@@ -63,6 +67,15 @@ describe('ProductionLogScreen', () => {
     expect(q.insertLog).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }))
     await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(1))
+  })
+
+  it('no capacity warning on a machine without a cycle time for the product', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    fireEvent.change(producedInputs()[1], { target: { value: '5000' } }) // CNC-06: no cycle time
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('shows a per-row failure from the DB', async () => {

@@ -20,13 +20,13 @@ function family(accent, strong, dark, title = accent) {
 }
 
 export const MODULE_THEME = {
-  dashboard: family('#6D28D9', '#5B21B6', '#4C1D95'),
   masters: family('#2563EB', '#1D4ED8', '#1E40AF'),
-  'production-log': family('#E11D48', '#BE123C', '#9F1239'),
-  'job-work': family('#EA580C', '#C2410C', '#9A3412'),
-  'final-inspection': family('#16A34A', '#15803D', '#166534', '#15803D'),
-  invoices: family('#0D9488', '#0F766E', '#115E59'),
-  complaints: family('#DB2777', '#BE185D', '#9D174D'),
+  'customer-order': family('#7C3AED', '#6D28D9', '#5B21B6'),
+  production: family('#E11D48', '#BE123C', '#9F1239'),
+  'job-order': family('#EA580C', '#C2410C', '#9A3412'),
+  quality: family('#16A34A', '#15803D', '#166534', '#15803D'),
+  stores: family('#0D9488', '#0F766E', '#115E59'),
+  dashboard: family('#6D28D9', '#5B21B6', '#4C1D95'),
 }
 
 // The module accents in Home order, for card-by-card rotation.

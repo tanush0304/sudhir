@@ -69,3 +69,10 @@ describe('unique violations (23505) name the field and value', () => {
     expect(dbErrorMessage({ code: '23505', message: 'duplicate key value violates unique constraint "x"' })).toMatch(/already exists/)
   })
 })
+
+describe('cycle time master duplicate (product + machine)', () => {
+  it('reads as a sentence', () => {
+    expect(dbErrorMessage({ code: '23505', message: 'duplicate key', details: 'Key (product_id, machine_id)=(p1, m1) already exists.' }))
+      .toBe('This product already has a cycle time on this machine -- edit that one instead.')
+  })
+})

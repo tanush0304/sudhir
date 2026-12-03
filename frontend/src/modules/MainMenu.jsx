@@ -1,27 +1,27 @@
-import { BarChart3, ClipboardCheck, Database, Factory, House, MessageSquareWarning, ReceiptText, Truck } from 'lucide-react'
+import { BarChart3, ClipboardList, Database, Factory, House, ShieldCheck, Truck, Warehouse } from 'lucide-react'
 import { AppBar } from '../components/PageHeader'
 import ModuleCard from '../components/ModuleCard'
 import { moduleTheme } from '../theme/moduleTheme'
 import { NAV_ITEMS } from '../utils/constants'
 
 const ICONS = {
-  dashboard: BarChart3,
   masters: Database,
-  'production-log': Factory,
-  'job-work': Truck,
-  'final-inspection': ClipboardCheck,
-  invoices: ReceiptText,
-  complaints: MessageSquareWarning,
+  'customer-order': ClipboardList,
+  production: Factory,
+  'job-order': Truck,
+  quality: ShieldCheck,
+  stores: Warehouse,
+  dashboard: BarChart3,
 }
 
 const DESCRIPTIONS = {
-  dashboard: 'Production, inspection and dispatch at a glance.',
-  masters: 'Customers, products, machines, vendors and more.',
-  'production-log': 'Daily machine-wise production entries.',
-  'job-work': 'Outward and inward job-work DCs.',
-  'final-inspection': 'Final inspection results and rejections.',
-  invoices: 'Customer invoices and traceability.',
-  complaints: 'Customer complaints against invoices.',
+  masters: 'Manage master data for your business.',
+  'customer-order': 'Customer POs, monthly schedules and PO summary.',
+  production: 'Record daily production, rejections and downtime.',
+  'job-order': 'Manage jobwork despatch and receipts.',
+  quality: 'Final inspection and customer complaints.',
+  stores: 'Finished goods despatch and invoices.',
+  dashboard: 'Get real-time insights across operations.',
 }
 
 export default function MainMenu({ onNavigate, onSignOut }) {

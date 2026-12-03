@@ -2,7 +2,7 @@ import { supabase } from '../../lib/supabaseClient'
 import { masterApi } from './masterTable'
 
 // "products master": id, part_no, name, customer_id, raw_material,
-// cycle_time_sec, lot_size, is_active. The customer is embedded for the list.
+// lot_size, is_active (cycle time lives in "cycle time master", sql/006). The customer is embedded for the list.
 export const productsApi = masterApi('products master', {
   select: '*, customer:"customers master"(code, name)',
   order: 'part_no',

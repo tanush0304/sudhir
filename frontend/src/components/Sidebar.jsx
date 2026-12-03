@@ -2,15 +2,15 @@ import {
   BarChart3,
   ChevronDown,
   ChevronRight,
-  ClipboardCheck,
+  ClipboardList,
   Database,
   Factory,
   House,
   LogOut,
   Menu,
-  MessageSquareWarning,
-  ReceiptText,
+  ShieldCheck,
   Truck,
+  Warehouse,
 } from 'lucide-react'
 import { NAV_ITEMS, canSeeSubItem } from '../utils/constants'
 import { moduleTheme } from '../theme/moduleTheme'
@@ -25,13 +25,13 @@ function initialsFor(email) {
 
 // Icon per module; colours come from theme/moduleTheme.js.
 const MODULE_PRESENTATION = {
-  dashboard: { label: 'Dashboard', icon: BarChart3 },
   masters: { label: 'Masters', icon: Database },
-  'production-log': { label: 'Production Log', icon: Factory },
-  'job-work': { label: 'Job Work', icon: Truck },
-  'final-inspection': { label: 'Final Inspection', icon: ClipboardCheck },
-  invoices: { label: 'Invoices', icon: ReceiptText },
-  complaints: { label: 'Complaints', icon: MessageSquareWarning },
+  'customer-order': { label: 'Customer Orders', icon: ClipboardList },
+  production: { label: 'Production', icon: Factory },
+  'job-order': { label: 'Jobwork', icon: Truck },
+  quality: { label: 'Quality', icon: ShieldCheck },
+  stores: { label: 'Stores', icon: Warehouse },
+  dashboard: { label: 'Reports & Dashboard', icon: BarChart3 },
 }
 
 // Contextual accordion: a module's group auto-expands while one of its

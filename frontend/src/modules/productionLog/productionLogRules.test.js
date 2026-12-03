@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { capacity, runMinutes, emptyRow, isRowEmpty, rowErrors, rowWarnings, checkGrid, toPayload, daySummary, missingMachines, buildGrid, yesterdayISO } from './productionLogRules'
+import { cycleTimeLookup, cycleTimeFor, capacity, runMinutes, emptyRow, isRowEmpty, rowErrors, rowWarnings, checkGrid, toPayload, daySummary, missingMachines, buildGrid, yesterdayISO } from './productionLogRules'
 
 const M1 = { id: 'm1', code: 'CNC-03', default_product_id: 'p1', is_active: true }
 const M2 = { id: 'm2', code: 'CNC-06', default_product_id: 'p2', is_active: true }
@@ -72,8 +72,33 @@ describe('validation (blocking)', () => {
   })
 })
 
+describe('cycle time per machine + product', () => {
+  const cycleTimes = new Map([['p1|m1', 45], ['p1|m2', 30]])
+  it("uses the row's own machine + product", () => {
+    expect(cycleTimeFor(cycleTimes, row())).toBe(45)
+    expect(cycleTimeFor(cycleTimes, { ...emptyRow(M2), product_id: 'p1' })).toBe(30)
+  })
+  it('lookup keeps active rows only', () => {
+    const map = cycleTimeLookup([
+      { product_id: 'p1', machine_id: 'm1', cycle_time_sec: '45.50', is_active: true },
+      { product_id: 'p1', machine_id: 'm2', cycle_time_sec: 30, is_active: false },
+    ])
+    expect([...map]).toEqual([['p1|m1', 45.5]])
+  })
+  it('none for another machine / product, or with no table', () => {
+    expect(cycleTimeFor(cycleTimes, { ...emptyRow(M2) })).toBeUndefined() // p2 on m2
+    expect(cycleTimeFor(undefined, row())).toBeUndefined()
+  })
+  it('checkGrid warns on capacity only where that machine + product has a cycle time', () => {
+    const rows = [row({ produced_qty: '700' }), { ...emptyRow(M2), produced_qty: '99999' }]
+    const checked = checkGrid(rows, new Map([[M1.id, M1], [M2.id, M2]]), cycleTimes)
+    expect(checked[0].warnings).toContain('Produced is more than capacity (640).')
+    expect(checked[1].warnings).toEqual([]) // p2 on m2: no cycle time -> no capacity warning
+  })
+})
+
 describe('warnings (non-blocking)', () => {
-  const product = { cycle_time_sec: 45 }
+  const product = 45 // cycle time (sec) for the row's machine + product
   it('none for a normal row', () => {
     expect(rowWarnings(row({ produced_qty: '500', lunch_min: '30' }), M1, product)).toEqual([])
   })
@@ -85,7 +110,7 @@ describe('warnings (non-blocking)', () => {
   })
   it('produced > capacity, only with a cycle time', () => {
     expect(rowWarnings(row({ produced_qty: '601', lunch_min: '30' }), M1, product)).toContain('Produced is more than capacity (600).')
-    expect(rowWarnings(row({ produced_qty: '601', lunch_min: '30' }), M1, {})).toEqual([])
+    expect(rowWarnings(row({ produced_qty: '601', lunch_min: '30' }), M1, undefined)).toEqual([])
   })
   it('downtime + lunch > shift minutes', () => {
     expect(rowWarnings(row({ lunch_min: '30', downtime_min: '460' }), M1, null)).toContain('Downtime + lunch is more than the shift minutes.')

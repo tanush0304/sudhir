@@ -14,7 +14,15 @@ const INPUT = 'w-full rounded border px-2 py-1 text-xs focus:outline-none focus:
  * on its own. No rows = the product is fully in-house. Only shown once the
  * product exists (steps need its id).
  */
-export default function JobWorkStepsSection({ productId, canWrite, vendorOptions, number }) {
+/** Process dropdown values: the active job-work master processes, plus the
+ * row's current value if it is no longer in that list (old / deactivated). */
+export function processOptions(processes, current) {
+  const list = processes.map((p) => ({ value: p, label: p }))
+  if (current && !processes.includes(current)) list.unshift({ value: current, label: `${current} (not in Job Work Master)` })
+  return list
+}
+
+export default function JobWorkStepsSection({ productId, canWrite, vendorOptions, processes = [], number }) {
   const [steps, setSteps] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -118,7 +126,7 @@ export default function JobWorkStepsSection({ productId, canWrite, vendorOptions
                     <input aria-label="Step No" type="number" min="1" className={INPUT} value={row.step_no ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'step_no', e.target.value)} />
                   </td>
                   <td className="py-1 pr-2">
-                    <input aria-label="Process" className={INPUT} value={row.process ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'process', e.target.value)} />
+                    <SearchableSelect aria-label="Process" options={processOptions(processes, row.process)} value={row.process ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'process', e.target.value)} placeholder={processes.length ? 'Select...' : 'Add processes in Job Work Master'} />
                   </td>
                   <td className="py-1 pr-2">
                     <SearchableSelect aria-label="Default Vendor" options={vendorOptions} value={row.default_vendor_id ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'default_vendor_id', e.target.value)} />
