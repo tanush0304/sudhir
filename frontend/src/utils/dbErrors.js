@@ -64,6 +64,7 @@ const UNIQUE_LABELS = {
   // whole-message entries: (values) => text
   'product_id, machine_id': () => 'This product already has a cycle time on this machine -- edit that one instead.',
   'entry_date, shift_id, machine_id, product_id': () => 'This machine already has a row for this product on this date and shift.',
+  'entry_date, shift_id, machine_id, product_id, step_no': () => 'This machine already has a row for this product and step on this date and shift.',
   'customer_id, product_id, month': () => 'This customer already has a schedule for this product and month -- edit that one instead.',
 }
 

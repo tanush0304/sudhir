@@ -66,7 +66,7 @@ describe('validation (blocking)', () => {
   })
   it('same machine + same product twice on one date + shift is refused; another product is fine', () => {
     const a = row({ produced_qty: '1' })
-    expect(rowErrors(row({ produced_qty: '2' }), [a])).toContain('This machine already has a row for this product on this date and shift.')
+    expect(rowErrors(row({ produced_qty: '2' }), [a])).toContain('This machine already has a row for this product and step on this date and shift.')
     expect(rowErrors(row({ product_id: 'p2', produced_qty: '2' }), [a])).toEqual([])
     expect(rowErrors({ ...emptyRow(M2, 'p1'), produced_qty: '2' }, [a])).toEqual([])
   })
@@ -120,7 +120,7 @@ describe('warnings (non-blocking)', () => {
 describe('payload, summary, missing, grid', () => {
   it('types numbers, blanks -> null / 0', () => {
     expect(toPayload(row({ produced_qty: '100', remarks: '  ok ' }), '2026-12-02', 's1')).toEqual({
-      entry_date: '2026-12-02', shift_id: 's1', machine_id: 'm1', product_id: 'p1', operator_id: null, shift_hours: 8, lunch_min: 0,
+      entry_date: '2026-12-02', shift_id: 's1', machine_id: 'm1', product_id: 'p1', step_no: null, operator_id: null, shift_hours: 8, lunch_min: 0,
       produced_qty: 100, rejected_qty: 0, rejection_reason_id: null, downtime_min: 0, downtime_reason_id: null, remarks: 'ok',
     })
   })
@@ -192,5 +192,24 @@ describe('operator on two machines', () => {
   it('one message per other machine, even with changeovers there', () => {
     const others = [{ ...emptyRow(M2), operator_id: 'e1' }, { ...emptyRow(M2, 'p9'), operator_id: 'e1' }]
     expect(operatorClashes(row({ operator_id: 'e1' }), others, machinesById, employeesById)).toHaveLength(1)
+  })
+})
+
+describe('route step on the grid', () => {
+  it('same machine + product on two different steps is allowed', () => {
+    const a = row({ step_no: '1', produced_qty: '1' })
+    expect(rowErrors(row({ step_no: '2', produced_qty: '2' }), [a])).toEqual([])
+    expect(rowErrors(row({ step_no: '1', produced_qty: '2' }), [a])).toContain('This machine already has a row for this product and step on this date and shift.')
+  })
+  it('grid pre-fills the step with suggestStep(machine, product)', () => {
+    const grid = buildGrid([M1, M2], [], '8', (m) => (m.id === 'm1' ? '3' : ''))
+    expect(grid.map((r) => r.step_no)).toEqual(['3', ''])
+  })
+  it('saved rows from before routes (no step) get the suggested step', () => {
+    const grid = buildGrid([M1], [{ id: 'l1', machine_id: 'm1', product_id: 'p1', step_no: null, shift_hours: 8 }], '8', () => '1')
+    expect(grid[0].step_no).toBe('1')
+  })
+  it('payload sends the step as a number', () => {
+    expect(toPayload(row({ step_no: '2' }), 'd', 's').step_no).toBe(2)
   })
 })

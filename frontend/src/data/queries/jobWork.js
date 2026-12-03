@@ -2,7 +2,8 @@ import { supabase } from '../../lib/supabaseClient'
 
 const DISPATCH = 'job order dispatch'
 const RECEIPT = 'job order receipt'
-const STEPS = 'product job work steps'
+const ROUTE = 'product route steps'
+const MANUAL = 'manual operation logs'
 const LOGS = 'production logs'
 
 const DISPATCH_COLS = 'id, dc_no, dc_date, vendor_id, product_id, step_no, qty, prod_from, prod_to, remarks, created_by, created_at'
@@ -25,10 +26,15 @@ export const listDispatches = () => fetchAll(() => supabase.from(DISPATCH).selec
 
 export const listReceipts = () => fetchAll(() => supabase.from(RECEIPT).select(RECEIPT_COLS).order('receipt_date', { ascending: false }).order('id'))
 
-export const listAllJobWorkSteps = () => fetchAll(() => supabase.from(STEPS).select('id, product_id, step_no, process, default_vendor_id').order('product_id').order('step_no'))
+/** Every product's route steps (sql/009); stock rules: route/stageStock.js. */
+export const listAllRouteSteps = () =>
+  fetchAll(() => supabase.from(ROUTE).select('id, product_id, step_no, step_type, operation, default_machine_id, default_vendor_id, is_active').order('product_id').order('step_no'))
 
-/** Only the columns the stock rules need: net production per product and first production date. */
-export const listProductionForJobWork = () => fetchAll(() => supabase.from(LOGS).select('product_id, entry_date, produced_qty, rejected_qty').order('id'))
+/** Only the columns the stock rules need (all dates). */
+export const listProductionForStock = () => fetchAll(() => supabase.from(LOGS).select('id, product_id, step_no, entry_date, produced_qty, rejected_qty').order('id'))
+
+/** Manual operation logs, stock columns only (all dates). */
+export const listManualForStock = () => fetchAll(() => supabase.from(MANUAL).select('id, product_id, step_no, qty_done, rejected_qty').order('id'))
 
 export async function insertDispatch(payload, createdBy) {
   const { data, error } = await supabase.from(DISPATCH).insert({ ...payload, created_by: createdBy }).select(DISPATCH_COLS).single()

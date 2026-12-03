@@ -9,32 +9,30 @@ export const productsApi = masterApi('products master', {
   decorate: (row) => ({ ...row, customer_label: row.customer ? `${row.customer.code} – ${row.customer.name}` : '' }),
 })
 
-const STEPS = 'product job work steps'
+const ROUTE = 'product route steps'
+const ROUTE_COLS = 'id, product_id, step_no, step_type, operation, default_machine_id, default_vendor_id, is_active'
 
-/** Job-work steps of one product, in step order. No rows = fully in-house. */
-export async function listJobWorkSteps(productId) {
-  const { data, error } = await supabase
-    .from(STEPS)
-    .select('id, product_id, step_no, process, default_vendor_id')
-    .eq('product_id', productId)
-    .order('step_no')
+/** Route of one product (sql/009), in step order. No rows = simple in-house product. */
+export async function listRouteSteps(productId) {
+  const { data, error } = await supabase.from(ROUTE).select(ROUTE_COLS).eq('product_id', productId).order('step_no')
   if (error) throw error
   return data
 }
 
-export async function createJobWorkStep(payload) {
-  const { data, error } = await supabase.from(STEPS).insert(payload).select().single()
+export async function createRouteStep(payload) {
+  const { data, error } = await supabase.from(ROUTE).insert(payload).select(ROUTE_COLS).single()
   if (error) throw error
   return data
 }
 
-export async function updateJobWorkStep(id, payload) {
-  const { error } = await supabase.from(STEPS).update(payload).eq('id', id)
+export async function updateRouteStep(id, payload) {
+  const { data, error } = await supabase.from(ROUTE).update(payload).eq('id', id).select(ROUTE_COLS).single()
   if (error) throw error
+  return data
 }
 
-/** Steps have no is_active column, so removing one is a real delete (admin only under RLS). */
-export async function deleteJobWorkStep(id) {
-  const { error } = await supabase.from(STEPS).delete().eq('id', id)
+/** Real delete (admin only under RLS). Logs / DCs keep their step_no. */
+export async function deleteRouteStep(id) {
+  const { error } = await supabase.from(ROUTE).delete().eq('id', id)
   if (error) throw error
 }

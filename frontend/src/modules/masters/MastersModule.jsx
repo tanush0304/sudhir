@@ -15,7 +15,7 @@ import { operationsApi } from '../../data/queries/operations'
 import { appUsersApi } from '../../data/queries/appUsers'
 import { NAV_ITEMS, ROLES, canSeeSubItem, canWrite as canWriteModule } from '../../utils/constants'
 import { YES_NO_OPTIONS } from '../../utils/numericFields'
-import JobWorkStepsSection from './JobWorkStepsSection'
+import RouteSection from './RouteSection'
 import { toOptions } from '../../utils/masterOptions'
 
 
@@ -116,7 +116,7 @@ export default function MastersModule({ activeTab, role }) {
             {
               icon: Cog,
               title: '1. Job Work Process',
-              subtitle: 'Used by the job-work steps in Product Master',
+              subtitle: 'Used by job-work steps on product routes',
               width: 'full',
               fields: [
                 { key: 'process', label: 'Process', required: true },
@@ -169,7 +169,7 @@ export default function MastersModule({ activeTab, role }) {
         <MasterFormScreen
           {...common}
           title="Operations Master"
-          subtitle="Manual operations used in Production → Manual Operations"
+          subtitle="Machine and manual operations used on product routes and in Manual Operations"
           recordType="operation"
           codeField="name"
           nameField="name"
@@ -299,10 +299,28 @@ function useProcesses() {
   return processes
 }
 
+/** Active operation names (from "operations master") for MACHINE / MANUAL route steps. */
+function useOperationNames() {
+  const [names, setNames] = useState([])
+  useEffect(() => {
+    let cancelled = false
+    operationsApi
+      .list()
+      .then((rows) => !cancelled && setNames(rows.filter((r) => r.is_active !== false).map((r) => r.name)))
+      .catch(() => !cancelled && setNames([]))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return names
+}
+
 function ProductsScreen({ common, canWrite }) {
   const customerOptions = useOptions(customersApi, 'code')
   const vendorOptions = useOptions(vendorsApi, null)
+  const machineOptions = useOptions(machinesApi, 'code')
   const processes = useProcesses()
+  const operations = useOperationNames()
   return (
     <MasterFormScreen
       {...common}
@@ -311,8 +329,8 @@ function ProductsScreen({ common, canWrite }) {
       codeField="part_no"
       nameField="name"
       // Layout follows the demo's Product Master: identity first, then the
-      // product's status/ownership, then the per-product sub-table (job-work
-      // steps here, where the demo had its bill of materials). Cycle time is
+      // product's status/ownership, then the per-product sub-table (the
+      // route here, where the demo had its bill of materials). Cycle time is
       // per product + machine in Cycle Time Master.
       emptyForm={{ part_no: '', name: '', customer_id: '', raw_material: '', lot_size: '', is_active: true }}
       sections={[
@@ -343,7 +361,7 @@ function ProductsScreen({ common, canWrite }) {
       searchFields={['part_no', 'name', 'customer_label', 'raw_material', 'status']}
       api={productsApi}
       renderAfterSections={({ form, nextNumber }) => (
-        <JobWorkStepsSection productId={form.id || null} canWrite={canWrite} vendorOptions={vendorOptions} processes={processes} number={nextNumber} />
+        <RouteSection productId={form.id || null} canWrite={canWrite} machineOptions={machineOptions} vendorOptions={vendorOptions} operations={operations} processes={processes} number={nextNumber} />
       )}
     />
   )

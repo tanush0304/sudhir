@@ -10,7 +10,8 @@ const q = vi.hoisted(() => ({
 vi.mock('../../data/queries/finalInspection', () => q)
 // p1: job-work (steps 1, 2); p2: in-house.
 vi.mock('../../data/queries/jobWork', () => ({
-  listAllJobWorkSteps: vi.fn().mockResolvedValue([{ product_id: 'p1', step_no: 1, process: 'Plating' }, { product_id: 'p1', step_no: 2, process: 'Passivation' }]),
+  listAllRouteSteps: vi.fn().mockResolvedValue([{ product_id: 'p1', step_no: 1, step_type: 'JOBWORK', operation: 'Plating' }, { product_id: 'p1', step_no: 2, step_type: 'JOBWORK', operation: 'Passivation' }]),
+  listManualForStock: vi.fn().mockResolvedValue([]),
   listDispatches: vi.fn().mockResolvedValue([
     { id: 'd1', dc_no: 'DC-0001', dc_date: '2026-11-20', vendor_id: 'v1', product_id: 'p1', step_no: 1, qty: 100 },
     { id: 'd2', dc_no: 'DC-0002', dc_date: '2026-11-25', vendor_id: 'v1', product_id: 'p1', step_no: 2, qty: 100 },
@@ -19,7 +20,7 @@ vi.mock('../../data/queries/jobWork', () => ({
     { id: 'r1', dispatch_id: 'd1', receipt_date: '2026-11-24', received_qty: 100, vendor_reject_qty: 0 },
     { id: 'r2', dispatch_id: 'd2', receipt_date: '2026-12-01', vendor_dc_no: 'V-77', received_qty: 90, vendor_reject_qty: 2 },
   ]),
-  listProductionForJobWork: vi.fn().mockResolvedValue([{ product_id: 'p2', entry_date: '2026-12-01', produced_qty: 500, rejected_qty: 20 }]),
+  listProductionForStock: vi.fn().mockResolvedValue([{ product_id: 'p2', entry_date: '2026-12-01', produced_qty: 500, rejected_qty: 20 }]),
 }))
 vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud' }, { id: 'p2', part_no: 'PART-002', name: 'Pin' }]) } }))
 vi.mock('../../data/queries/vendors', () => ({ vendorsApi: { list: vi.fn().mockResolvedValue([{ id: 'v1', name: 'Shine Platers' }]) } }))

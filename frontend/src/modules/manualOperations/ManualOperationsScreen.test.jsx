@@ -9,6 +9,18 @@ const q = vi.hoisted(() => ({
 }))
 vi.mock('../../data/queries/manualOperationLogs', () => q)
 vi.mock('../../data/queries/currentUser', () => ({ getCurrentUserId: vi.fn().mockResolvedValue('user-1') }))
+// Route of PART-001: 1 Turning (MACHINE) -> 2 Deburring (MANUAL) -> 3 Marking (MANUAL).
+vi.mock('../../data/queries/jobWork', () => ({
+  listAllRouteSteps: vi.fn().mockResolvedValue([
+    { id: 'rs1', product_id: 'p1', step_no: 1, step_type: 'MACHINE', operation: 'Turning' },
+    { id: 'rs2', product_id: 'p1', step_no: 2, step_type: 'MANUAL', operation: 'Deburring' },
+    { id: 'rs3', product_id: 'p1', step_no: 3, step_type: 'MANUAL', operation: 'Marking' },
+  ]),
+  listProductionForStock: vi.fn().mockResolvedValue([{ id: 'pl', product_id: 'p1', step_no: 1, produced_qty: 1000, rejected_qty: 0 }]),
+  listManualForStock: vi.fn().mockResolvedValue([]),
+  listDispatches: vi.fn().mockResolvedValue([]),
+  listReceipts: vi.fn().mockResolvedValue([]),
+}))
 vi.mock('../../data/queries/shifts', () => ({ shiftsApi: { list: vi.fn().mockResolvedValue([
   { id: 's1', name: 'Day', start_time: '08:00:00', regular_hours: 8 },
   { id: 's2', name: 'Night', start_time: '20:00:00', regular_hours: 8 },
@@ -32,7 +44,7 @@ afterEach(() => {
 
 async function pick(label, optionText, index = 0) {
   fireEvent.click(screen.getAllByRole('combobox', { name: label })[index])
-  fireEvent.click(await screen.findByRole('option', { name: new RegExp(optionText) }))
+  fireEvent.click(within(await screen.findByRole('listbox')).getByRole('option', { name: new RegExp(optionText) }))
 }
 
 const ready = () => waitFor(() => expect(screen.getAllByLabelText('Qty done').length).toBeGreaterThan(0))
@@ -49,7 +61,7 @@ describe('ManualOperationsScreen', () => {
     fireEvent.change(screen.getByLabelText('Qty done'), { target: { value: '250' } })
     fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
     await waitFor(() => expect(q.insertManualOp).toHaveBeenCalledTimes(1))
-    expect(q.insertManualOp.mock.calls[0][0]).toMatchObject({ shift_id: 's1', employee_id: 'e1', product_id: 'p1', operation_id: 'o1', qty_done: 250 })
+    expect(q.insertManualOp.mock.calls[0][0]).toMatchObject({ shift_id: 's1', employee_id: 'e1', product_id: 'p1', operation_id: 'o1', step_no: 2, qty_done: 250 })
     expect(q.insertManualOp.mock.calls[0][1]).toBe('user-1')
     expect(await screen.findByText(/1 row\(s\) saved/)).toBeTruthy()
   })
@@ -84,6 +96,21 @@ describe('ManualOperationsScreen', () => {
     await waitFor(() => expect(q.updateManualOp).toHaveBeenCalledTimes(2))
     expect(q.updateManualOp).toHaveBeenCalledWith('b', expect.objectContaining({ qty_done: 45 }))
     expect(q.insertManualOp).not.toHaveBeenCalled()
+  })
+
+  it('step follows the operation; qty above available at the step warns', async () => {
+    render(<ManualOperationsScreen role="admin" />)
+    await ready()
+    await pick('Employee', 'Ravi')
+    await pick('Part No', 'PART-001')
+    await pick('Operation', 'Marking')
+    expect(screen.getByLabelText('Step').value).toBe('3')
+    fireEvent.change(screen.getByLabelText('Qty done'), { target: { value: '10' } }) // nothing deburred yet
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Qty done at step 3 \(10\) is more than available at that step \(0\)/)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }))
+    await waitFor(() => expect(q.insertManualOp).toHaveBeenCalledWith(expect.objectContaining({ step_no: 3 }), 'user-1'))
   })
 
   it('switching shift reloads that shift', async () => {

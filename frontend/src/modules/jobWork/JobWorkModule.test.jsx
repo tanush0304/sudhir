@@ -5,8 +5,9 @@ import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-li
 const q = vi.hoisted(() => ({
   listDispatches: vi.fn(),
   listReceipts: vi.fn(),
-  listAllJobWorkSteps: vi.fn(),
-  listProductionForJobWork: vi.fn(),
+  listAllRouteSteps: vi.fn(),
+  listProductionForStock: vi.fn(),
+  listManualForStock: vi.fn(),
   insertDispatch: vi.fn(),
   updateDispatch: vi.fn(),
   insertReceipt: vi.fn(),
@@ -25,8 +26,9 @@ import JobWorkModule from './JobWorkModule'
 import { exportToCsv } from '../../utils/exportUtils'
 
 beforeEach(() => {
-  q.listAllJobWorkSteps.mockResolvedValue([{ id: 's1', product_id: 'p1', step_no: 1, process: 'Plating', default_vendor_id: 'v1' }])
-  q.listProductionForJobWork.mockResolvedValue([{ product_id: 'p1', entry_date: '2026-11-01', produced_qty: 1300, rejected_qty: 0 }])
+  q.listAllRouteSteps.mockResolvedValue([{ id: 's1', product_id: 'p1', step_no: 1, step_type: 'JOBWORK', operation: 'Plating', default_vendor_id: 'v1' }])
+  q.listManualForStock.mockResolvedValue([])
+  q.listProductionForStock.mockResolvedValue([{ product_id: 'p1', entry_date: '2026-11-01', produced_qty: 1300, rejected_qty: 0 }])
   q.listDispatches.mockResolvedValue([{ id: 'd1', dc_no: 'DC-0007', dc_date: '2026-11-10', product_id: 'p1', step_no: 1, vendor_id: 'v1', qty: 200, prod_from: '2026-11-01', prod_to: '2026-11-09' }])
   q.listReceipts.mockResolvedValue([{ id: 'r1', dispatch_id: 'd1', receipt_date: '2026-11-12', received_qty: 50, vendor_reject_qty: 0 }])
   q.insertDispatch.mockImplementation(async (p) => ({ id: 'd2', ...p }))

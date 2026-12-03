@@ -18,6 +18,18 @@ vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().moc
 vi.mock('../../data/queries/cycleTimes', () => ({
   cycleTimesApi: { list: vi.fn().mockResolvedValue([{ id: 'c1', product_id: 'p1', machine_id: 'm1', cycle_time_sec: 45, is_active: true }]) },
 }))
+// Route of PART-001: 1 Turning (default CNC-03) -> 2 Milling (default CNC-06).
+vi.mock('../../data/queries/jobWork', () => ({
+  listAllRouteSteps: vi.fn().mockResolvedValue([
+    { id: 'rs1', product_id: 'p1', step_no: 1, step_type: 'MACHINE', operation: 'Turning', default_machine_id: 'm1' },
+    { id: 'rs2', product_id: 'p1', step_no: 2, step_type: 'MACHINE', operation: 'Milling', default_machine_id: 'm2' },
+  ]),
+  // 100,000 good pieces out of step 1 so far (other dates)
+  listProductionForStock: vi.fn().mockResolvedValue([{ id: 'old', product_id: 'p1', step_no: 1, produced_qty: 100000, rejected_qty: 0 }]),
+  listManualForStock: vi.fn().mockResolvedValue([]),
+  listDispatches: vi.fn().mockResolvedValue([]),
+  listReceipts: vi.fn().mockResolvedValue([]),
+}))
 vi.mock('../../data/queries/shifts', () => ({ shiftsApi: { list: vi.fn().mockResolvedValue([
   { id: 's2', name: 'Night', start_time: '20:00:00', regular_hours: 10 },
   { id: 's1', name: 'Day', start_time: '08:00:00', regular_hours: 8 },
@@ -45,7 +57,7 @@ describe('ProductionLogScreen', () => {
     fireEvent.change(producedInputs()[0], { target: { value: '400' } })
     fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
     await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(1))
-    expect(q.insertLog.mock.calls[0][0]).toMatchObject({ shift_id: 's1', machine_id: 'm1', product_id: 'p1', produced_qty: 400, shift_hours: 8 })
+    expect(q.insertLog.mock.calls[0][0]).toMatchObject({ shift_id: 's1', machine_id: 'm1', product_id: 'p1', step_no: 1, produced_qty: 400, shift_hours: 8 })
     expect(q.listLogsForShift).toHaveBeenCalledWith(expect.any(String), 's1', { includeUnassigned: true })
     expect(q.insertLog.mock.calls[0][1]).toBe('user-1')
     expect(await screen.findByText(/1 row\(s\) saved/)).toBeTruthy()
@@ -160,6 +172,29 @@ describe('ProductionLogScreen', () => {
     expect(within(dialog).queryByText(/is already on/)).toBeNull()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }))
     await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(2))
+  })
+
+  it('step is pre-filled from the route (machine default) and warns above available at that step', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    expect(screen.getAllByLabelText('Step').map((el) => el.value)).toEqual(['1', '2'])
+    fireEvent.change(screen.getAllByLabelText('Shift hours')[1], { target: { value: '24' } })
+    fireEvent.change(producedInputs()[1], { target: { value: '100001' } }) // step 2 on CNC-06: available 100,000
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Produced at step 2 \(100001\) is more than available at that step \(100000\)/)).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }))
+    await waitFor(() => expect(q.insertLog).toHaveBeenCalledWith(expect.objectContaining({ machine_id: 'm2', step_no: 2 }), 'user-1'))
+  })
+
+  it('step must be one of the product machine steps', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    fireEvent.change(screen.getAllByLabelText('Step')[0], { target: { value: '' } })
+    fireEvent.change(producedInputs()[0], { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    expect(await screen.findByText(/Step is required/)).toBeTruthy()
+    expect(q.insertLog).not.toHaveBeenCalled()
   })
 
   it('is read-only without write access', async () => {

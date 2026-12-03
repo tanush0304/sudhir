@@ -3,7 +3,8 @@ import PageHeader from '../../components/PageHeader'
 import Banner from '../../components/Banner'
 import { productsApi } from '../../data/queries/products'
 import { vendorsApi } from '../../data/queries/vendors'
-import { listDispatches, listReceipts, listAllJobWorkSteps, listProductionForJobWork } from '../../data/queries/jobWork'
+import { listDispatches, listReceipts, listAllRouteSteps, listProductionForStock, listManualForStock } from '../../data/queries/jobWork'
+import { routesByProduct, stockContext, stepsOfType } from '../route/stageStock'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { canWrite as canWriteModule } from '../../utils/constants'
 import { toOptions } from '../../utils/masterOptions'
@@ -30,15 +31,16 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
   const reload = useCallback(async () => {
     setLoadError(null)
     try {
-      const [products, vendors, steps, dispatches, receipts, logs] = await Promise.all([
+      const [products, vendors, routeSteps, dispatches, receipts, logs, manualLogs] = await Promise.all([
         productsApi.list(),
         vendorsApi.list(),
-        listAllJobWorkSteps(),
+        listAllRouteSteps(),
         listDispatches(),
         listReceipts(),
-        listProductionForJobWork(),
+        listProductionForStock(),
+        listManualForStock(),
       ])
-      setRaw({ products, vendors, steps, dispatches, receipts, logs })
+      setRaw({ products, vendors, routeSteps, dispatches, receipts, logs, manualLogs })
     } catch (e) {
       setLoadError(dbErrorMessage(e, 'Could not load job work data.'))
     }
@@ -53,11 +55,14 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
     if (!raw) return null
     const productsById = new Map(raw.products.map((p) => [p.id, p]))
     const vendorsById = new Map(raw.vendors.map((v) => [v.id, v]))
+    // Route (sql/009); DC step dropdowns list the JOBWORK steps only.
+    const routes = routesByProduct(raw.routeSteps)
     const stepsByProduct = new Map()
-    for (const s of raw.steps) {
-      if (!stepsByProduct.has(s.product_id)) stepsByProduct.set(s.product_id, [])
-      stepsByProduct.get(s.product_id).push(s)
+    for (const [productId, route] of routes) {
+      const jw = stepsOfType(route, 'JOBWORK')
+      if (jw.length) stepsByProduct.set(productId, jw)
     }
+    const allSteps = new Map(raw.routeSteps.map((s) => [`${s.product_id}|${s.step_no}`, s]))
     const totals = receiptTotals(raw.receipts)
     const productLabel = (id) => {
       const p = productsById.get(id)
@@ -65,8 +70,8 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
     }
     const vendorLabel = (id) => vendorsById.get(id)?.name ?? ''
     const stepLabel = (productId, stepNo) => {
-      const s = stepsByProduct.get(productId)?.find((x) => Number(x.step_no) === Number(stepNo))
-      return s ? `${s.step_no} – ${s.process}` : String(stepNo ?? '')
+      const s = allSteps.get(`${productId}|${stepNo}`)
+      return s ? `${s.step_no} – ${s.operation}` : String(stepNo ?? '')
     }
     // Outward DC rows with their running totals, for lists / pickers / export.
     const dispatchRows = raw.dispatches.map((d) => {
@@ -101,6 +106,8 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
       productsById,
       vendorsById,
       stepsByProduct,
+      routes,
+      ctx: stockContext({ routes, prodLogs: raw.logs, manualLogs: raw.manualLogs, dispatches: raw.dispatches, receipts: raw.receipts }),
       totals,
       prodTotals: productionTotals(raw.logs),
       firstProdDates: firstProductionDates(raw.logs),

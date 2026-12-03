@@ -1,7 +1,7 @@
 // Pure stock / pending rules for Job Work DCs (sql/001_init.sql):
 //   "job order dispatch"  outward DC: product, step_no, vendor, qty, prod range
 //   "job order receipt"   inward DC: many per dispatch (partial returns)
-//   "product job work steps"  no rows = fully in-house product
+//   "product route steps"  JOBWORK steps; availability via route/stageStock.js
 //
 // Receipt quantities are disjoint: received_qty = good pieces back from the
 // vendor, vendor_reject_qty = pieces the vendor rejected. So a DC's pending
@@ -9,13 +9,14 @@
 // is received_qty only (goodReturned below -- the one place to change if
 // received_qty is ever meant to include the rejects).
 
+import { goodReturned, availableAtStep, stepsOfType } from '../route/stageStock'
+
 const n = (v) => {
   const x = Number(v)
   return Number.isFinite(x) ? x : 0
 }
 
-/** Good pieces a receipt brings back (available for the next step / dispatch). */
-export const goodReturned = (receipt) => n(receipt.received_qty)
+export { goodReturned }
 
 /** Sum of receipts per dispatch id: Map<dispatchId, { received, rejected }>. */
 export function receiptTotals(receipts, excludeReceiptId = null) {
@@ -56,32 +57,29 @@ export function firstProductionDates(logs) {
 const sameStep = (d, productId, stepNo) => d.product_id === productId && n(d.step_no) === n(stepNo)
 
 /**
- * Qty available to send for a product + step.
- *   step 1:   net production (produced - rejected) - already sent on step 1
- *   step N>1: good received back from step N-1 - already sent on step N
- * excludeDispatchId: the DC being edited (its own qty doesn't count as sent).
+ * Qty available to send on a JOBWORK route step: good output of the previous
+ * route step (or pre-route production for a first step) - already sent on
+ * this step (route/stageStock.js). excludeDispatchId: the DC being edited
+ * (its own qty doesn't count as sent). null = no limit known.
  */
-export function availableToSend({ productId, stepNo, prodTotals, dispatches, receipts, excludeDispatchId = null }) {
-  const step = n(stepNo)
-  const sent = dispatches
-    .filter((d) => d.id !== excludeDispatchId && sameStep(d, productId, step))
-    .reduce((s, d) => s + n(d.qty), 0)
-  let inflow
-  if (step <= 1) {
-    inflow = prodTotals.get(productId) ?? 0
-  } else {
-    const prevIds = new Set(dispatches.filter((d) => sameStep(d, productId, step - 1)).map((d) => d.id))
-    inflow = receipts.filter((r) => prevIds.has(r.dispatch_id)).reduce((s, r) => s + goodReturned(r), 0)
-  }
-  return inflow - sent
+export function availableToSend({ productId, stepNo, ctx, excludeDispatchId = null }) {
+  const c = excludeDispatchId ? { ...ctx, dispatches: ctx.dispatches.filter((d) => d.id !== excludeDispatchId) } : ctx
+  return availableAtStep(c, productId, stepNo)
 }
 
-/** Products whose step-1 available qty has reached their lot size (job-work send alert). */
-export function lotAlerts({ products, stepsByProduct, prodTotals, dispatches, receipts }) {
+/** First JOBWORK step of a product's route, or null. */
+export const firstJobWorkStep = (route) => stepsOfType(route, 'JOBWORK')[0] ?? null
+
+/** Products whose first job-work step has reached their lot size (send alert):
+ * [{ product, step, available }]. */
+export function lotAlerts({ products, ctx }) {
   return products
-    .filter((p) => p.is_active !== false && n(p.lot_size) > 0 && (stepsByProduct.get(p.id)?.length ?? 0) > 0)
-    .map((p) => ({ product: p, available: availableToSend({ productId: p.id, stepNo: 1, prodTotals, dispatches, receipts }) }))
-    .filter((a) => a.available >= n(a.product.lot_size))
+    .filter((p) => p.is_active !== false && n(p.lot_size) > 0)
+    .map((p) => {
+      const step = firstJobWorkStep(ctx.routes.get(p.id) ?? [])
+      return { product: p, step, available: step ? availableAtStep(ctx, p.id, step.step_no) : null }
+    })
+    .filter((a) => a.step && a.available !== null && a.available >= n(a.product.lot_size))
 }
 
 /** YYYY-MM-DD + days (calendar dates, no time-zone drift). */
@@ -139,7 +137,7 @@ export function checkDispatch(form, { steps = [], available = null, minQty = 0, 
   else if (dcNos.some((x) => String(x).trim().toLowerCase() === dcNo.toLowerCase())) err('dc_no', `DC No ${dcNo} already exists.`)
   if (blank(form.dc_date)) err('dc_date', 'DC Date is required.')
   if (blank(form.product_id)) err('product_id', 'Product is required.')
-  else if (steps.length === 0) err('product_id', 'This product has no job-work steps.')
+  else if (steps.length === 0) err('product_id', 'This product has no job-work steps on its route.')
   if (blank(form.step_no)) err('step_no', 'Step is required.')
   else if (steps.length && !steps.some((s) => n(s.step_no) === n(form.step_no))) err('step_no', 'Pick one of this product’s steps.')
   if (blank(form.vendor_id)) err('vendor_id', 'Vendor is required.')

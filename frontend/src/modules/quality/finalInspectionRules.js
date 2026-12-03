@@ -3,15 +3,16 @@
 //                                 (null for in-house), inspected / ok / rejected
 //   "final inspection rejections" reason-wise split of rejected_qty
 //
-// Where inspected pieces come from:
-//   * job-work product: an inward receipt ("job order receipt") of the
-//     product's LAST job-work step; available = received_qty (good back,
-//     see jobWorkRules.goodReturned) - already inspected from that receipt.
-//   * in-house product (no job-work steps): available = Σ produced - Σ
-//     machine rejected ("production logs") - already inspected in-house.
-// sql/008_final_inspection.sql enforces the same limits in the database.
+// Where inspected pieces come from -- the product's LAST route step
+// ("product route steps", sql/009):
+//   * last step JOBWORK: an inward receipt ("job order receipt") of that
+//     step; available = received_qty (good back) - already inspected from it.
+//   * last step MACHINE / MANUAL: available = good output of that step
+//     (route/stageStock.finishedOutput) - already inspected in-house.
+//   * no route: available = Σ produced - Σ machine rejected - inspected.
+// sql/009 (replacing 008's function) enforces the same limits in the database.
 
-import { goodReturned } from '../jobWork/jobWorkRules'
+import { goodReturned } from '../route/stageStock'
 
 const n = (v) => {
   const x = Number(v)
@@ -19,13 +20,6 @@ const n = (v) => {
 }
 const blank = (v) => v === null || v === undefined || String(v).trim() === ''
 const isWhole = (v) => !blank(v) && Number.isInteger(Number(v)) && Number(v) >= 0
-
-/** Last job-work step_no per product: Map<productId, stepNo>. No entry = in-house. */
-export function lastStepByProduct(steps) {
-  const last = new Map()
-  for (const s of steps) last.set(s.product_id, Math.max(last.get(s.product_id) ?? 0, n(s.step_no)))
-  return last
-}
 
 /** Inspected qty per receipt id (job-work) and per product (in-house rows),
  * optionally leaving one inspection out. */
@@ -52,9 +46,10 @@ export function receiptSources({ productId, lastStep, receipts, dispatchesById, 
     .sort((a, b) => String(b.receipt.receipt_date).localeCompare(String(a.receipt.receipt_date)))
 }
 
-/** In-house available: net production (produced - machine rejected) - already inspected (never < 0). */
-export function inHouseAvailable(productId, netProduction, inHouseInspected) {
-  return Math.max(0, (netProduction.get(productId) ?? 0) - (inHouseInspected.get(productId) ?? 0))
+/** In-house available: finished good output (last in-house step, or all
+ * production without a route) - already inspected in-house (never < 0). */
+export function inHouseAvailable(productId, finished, inHouseInspected) {
+  return Math.max(0, n(finished) - (inHouseInspected.get(productId) ?? 0))
 }
 
 /** Rejected = inspected - ok, as a string for the input ('' when it can't be worked out). */

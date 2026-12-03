@@ -11,6 +11,9 @@ import { employeesApi } from '../../data/queries/employees'
 import { reasonsApi } from '../../data/queries/reasons'
 import { shiftsApi } from '../../data/queries/shifts'
 import { listLogsForShift, insertLog, updateLog } from '../../data/queries/productionLogs'
+import { listAllRouteSteps, listProductionForStock, listManualForStock, listDispatches, listReceipts } from '../../data/queries/jobWork'
+import { routesByProduct, stockContext, stepsOfType } from '../route/stageStock'
+import { suggestMachineStep } from '../route/routeRules'
 import { getCurrentUserId } from '../../data/queries/currentUser'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { canWrite as canWriteModule } from '../../utils/constants'
@@ -22,13 +25,14 @@ const CELL = 'w-full min-w-0 rounded border border-slate-300 px-1.5 py-1 text-xs
 const NUM = `${CELL} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`
 // Frozen first column: stays put while the rest of the grid scrolls sideways.
 const STICKY = 'sticky left-0 z-10 shadow-[1px_0_0_0_#e2e8f0]'
-const COLUMNS = ['Machine', 'Product', 'Operator', 'Shift hrs', 'Lunch min', 'Produced', 'Rejected', 'Rejection reason', 'Downtime min', 'Downtime reason', 'Remarks']
+const COLUMNS = ['Machine', 'Product', 'Step', 'Operator', 'Shift hrs', 'Lunch min', 'Produced', 'Rejected', 'Rejection reason', 'Downtime min', 'Downtime reason', 'Remarks']
 const fmt = (n) => (n === null || n === undefined ? '—' : n.toLocaleString('en-IN'))
 
 export default function ProductionLogScreen({ role }) {
   const canWrite = canWriteModule('production', role)
   const [date, setDate] = useState(yesterdayISO)
   const [shiftId, setShiftId] = useState('')
+  const [stockProd, setStockProd] = useState([]) // all dates' production logs (stock columns), refreshed after save
   const [masters, setMasters] = useState(null) // { machines, products, employees, reasons }
   const [rows, setRows] = useState([])
   const [dirty, setDirty] = useState(false)
@@ -41,9 +45,13 @@ export default function ProductionLogScreen({ role }) {
 
   // Masters once; logs per date.
   useEffect(() => {
-    Promise.all([machinesApi.list(), productsApi.list(), employeesApi.list(), reasonsApi.list(), cycleTimesApi.list(), shiftsApi.list()])
-      .then(([machines, products, employees, reasons, cycleTimes, shifts]) => {
-        setMasters({ machines, products, employees, reasons, cycleTimes, shifts })
+    Promise.all([
+      machinesApi.list(), productsApi.list(), employeesApi.list(), reasonsApi.list(), cycleTimesApi.list(), shiftsApi.list(),
+      listAllRouteSteps(), listProductionForStock(), listManualForStock(), listDispatches(), listReceipts(),
+    ])
+      .then(([machines, products, employees, reasons, cycleTimes, shifts, routeSteps, stockProd, stockManual, dispatches, receipts]) => {
+        setMasters({ machines, products, employees, reasons, cycleTimes, shifts, routes: routesByProduct(routeSteps), stockManual, dispatches, receipts })
+        setStockProd(stockProd)
         setShiftId(defaultShift(shifts)?.id ?? '')
         if (!defaultShift(shifts)) setLoading(false)
       })
@@ -62,7 +70,7 @@ export default function ProductionLogScreen({ role }) {
     try {
       const shift = m.shifts.find((x) => x.id === sId)
       const logs = await listLogsForShift(d, sId, { includeUnassigned: sId === defaultShift(m.shifts)?.id })
-      setRows(buildGrid(m.machines, logs, shiftHoursFor(shift)))
+      setRows(buildGrid(m.machines, logs, shiftHoursFor(shift), (machine, productId) => suggestMachineStep(m.routes.get(productId) ?? [], machine.id)))
       setDirty(false)
     } catch (e) {
       setLoadError(dbErrorMessage(e, 'Could not load entries.'))
@@ -80,6 +88,7 @@ export default function ProductionLogScreen({ role }) {
     const active = (list) => list.filter((r) => r.is_active !== false)
     return {
       shift: masters.shifts.find((x) => x.id === shiftId),
+      routes: masters.routes,
       shiftOptions: activeShifts(masters.shifts),
       machinesById: new Map(masters.machines.map((m) => [m.id, m])),
       employeesById: new Map(masters.employees.map((e) => [e.id, e])),
@@ -105,14 +114,16 @@ export default function ProductionLogScreen({ role }) {
   }
 
   function edit(key, field, value) {
-    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [field]: value } : r)))
+    // A new product brings its default MACHINE step for this machine.
+    const withStep = (r) => (field === 'product_id' ? { step_no: suggestMachineStep(lookups.routes.get(value) ?? [], r.machine_id) } : {})
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [field]: value, ...withStep(r) } : r)))
     setStatus((s) => (s[key] ? { ...s, [key]: undefined } : s))
     setDirty(true)
   }
 
   function addProduct(row) {
     const machine = lookups.machinesById.get(row.machine_id)
-    const fresh = emptyRow(machine, '', shiftHoursFor(lookups.shift))
+    const fresh = emptyRow(machine, '', shiftHoursFor(lookups.shift), '')
     setRows((rs) => {
       const i = rs.findLastIndex((r) => r.machine_id === row.machine_id)
       return [...rs.slice(0, i + 1), fresh, ...rs.slice(i + 1)]
@@ -124,9 +135,24 @@ export default function ProductionLogScreen({ role }) {
     setRows((rs) => rs.filter((r) => r.key !== key))
   }
 
+  // Stock for "available at step" warnings, without this grid's saved rows.
+  function stockOptions() {
+    const inGrid = new Set(rows.filter((r) => r.id).map((r) => r.id))
+    return {
+      routes: masters.routes,
+      stockCtx: stockContext({
+        routes: masters.routes,
+        prodLogs: stockProd.filter((l) => !inGrid.has(l.id)),
+        manualLogs: masters.stockManual,
+        dispatches: masters.dispatches,
+        receipts: masters.receipts,
+      }),
+    }
+  }
+
   function handleSaveAll() {
     setBanner(null)
-    const checked = checkGrid(rows, lookups.machinesById, lookups.cycleTimes, lookups.employeesById)
+    const checked = checkGrid(rows, lookups.machinesById, lookups.cycleTimes, lookups.employeesById, stockOptions())
     const nextStatus = Object.fromEntries(checked.map((c) => [c.row.key, { errors: c.errors, warnings: c.warnings }]))
     setStatus(nextStatus)
     if (checked.length === 0) {
@@ -168,6 +194,10 @@ export default function ProductionLogScreen({ role }) {
     setBanner(failed ? { tone: 'error', message: `${ok} row(s) saved, ${failed} failed -- see the rows marked in red.` } : { tone: 'success', message: `${ok} row(s) saved for ${date} (${lookups.shift?.name ?? ''} shift).` })
     setDirty(failed > 0)
     setSaving(false)
+    // Refresh stock so later dates / shifts see what was just saved.
+    listProductionForStock()
+      .then(setStockProd)
+      .catch(() => {})
   }
 
   const summary = useMemo(() => daySummary(rows), [rows])
@@ -194,7 +224,7 @@ export default function ProductionLogScreen({ role }) {
             ))}
           </span>
         }
-        onConfirm={() => saveRows(checkGrid(rows, lookups.machinesById, lookups.cycleTimes, lookups.employeesById))}
+        onConfirm={() => saveRows(checkGrid(rows, lookups.machinesById, lookups.cycleTimes, lookups.employeesById, stockOptions()))}
         onClose={() => setConfirm(null)}
       />
 
@@ -230,9 +260,9 @@ export default function ProductionLogScreen({ role }) {
           <p className="text-sm text-slate-500">No active machines. Add machines in Masters → Machines.</p>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-            <table className="w-full min-w-[1120px] table-fixed text-xs">
+            <table className="w-full min-w-[1230px] table-fixed text-xs">
               <colgroup>
-                <col className="w-[128px]" /><col className="w-[180px]" /><col className="w-[150px]" /><col className="w-[52px]" /><col className="w-[52px]" />
+                <col className="w-[128px]" /><col className="w-[180px]" /><col className="w-[110px]" /><col className="w-[150px]" /><col className="w-[52px]" /><col className="w-[52px]" />
                 <col className="w-[64px]" /><col className="w-[58px]" /><col className="w-[130px]" /><col className="w-[60px]" /><col className="w-[130px]" /><col className="min-w-[110px]" />
               </colgroup>
               <thead className="bg-brandsky text-left text-brandnavy">
@@ -270,6 +300,9 @@ export default function ProductionLogScreen({ role }) {
                         </td>
                         <td className="px-1.5 py-1">
                           <SearchableSelect aria-label="Product" options={lookups.productOptions} value={row.product_id} disabled={ro} onChange={(e) => edit(row.key, 'product_id', e.target.value)} />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <StepSelect route={lookups.routes.get(row.product_id)} value={row.step_no} disabled={ro} onChange={(v) => edit(row.key, 'step_no', v)} />
                         </td>
                         <td className="px-1.5 py-1">
                           <SearchableSelect aria-label="Operator" options={lookups.operatorOptions} value={row.operator_id} disabled={ro} onChange={(e) => edit(row.key, 'operator_id', e.target.value)} />
@@ -321,6 +354,21 @@ export default function ProductionLogScreen({ role }) {
         )}
       </div>
     </div>
+  )
+}
+
+/** The product's MACHINE route steps; '—' when it has none. */
+function StepSelect({ route = [], value, disabled, onChange }) {
+  const steps = stepsOfType(route, 'MACHINE')
+  const known = steps.some((s) => String(s.step_no) === String(value))
+  return (
+    <select aria-label="Step" className={CELL} value={value ?? ''} disabled={disabled || (steps.length === 0 && !value)} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{steps.length ? 'Select...' : '—'}</option>
+      {value && !known && <option value={value}>{value} (not a machine step)</option>}
+      {steps.map((s) => (
+        <option key={s.step_no} value={String(s.step_no)}>{s.step_no} – {s.operation}</option>
+      ))}
+    </select>
   )
 }
 

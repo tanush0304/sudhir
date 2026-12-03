@@ -3,6 +3,7 @@ import { Plus, Save } from 'lucide-react'
 import PageHeader from '../../components/PageHeader'
 import SearchableSelect from '../../components/SearchableSelect'
 import Banner from '../../components/Banner'
+import ConfirmDialog from '../../components/ConfirmDialog'
 import { shiftsApi } from '../../data/queries/shifts'
 import { employeesApi } from '../../data/queries/employees'
 import { productsApi } from '../../data/queries/products'
@@ -10,6 +11,9 @@ import { operationsApi } from '../../data/queries/operations'
 import { reasonsApi } from '../../data/queries/reasons'
 import { listManualOpsFor, insertManualOp, updateManualOp } from '../../data/queries/manualOperationLogs'
 import { getCurrentUserId } from '../../data/queries/currentUser'
+import { listAllRouteSteps, listProductionForStock, listManualForStock, listDispatches, listReceipts } from '../../data/queries/jobWork'
+import { routesByProduct, stockContext, stepsOfType } from '../route/stageStock'
+import { suggestManualStep } from '../route/routeRules'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { canWrite as canWriteModule } from '../../utils/constants'
 import { todayISO } from '../../utils/dates'
@@ -22,7 +26,7 @@ const NUM = `${CELL} text-right [appearance:textfield] [&::-webkit-inner-spin-bu
 // Frozen first column: stays put while the rest of the grid scrolls sideways.
 const STICKY = 'sticky left-0 z-10 shadow-[1px_0_0_0_#e2e8f0]'
 const fmt = (n) => n.toLocaleString('en-IN')
-const HEADERS = ['Employee', 'Part No', 'Part Name', 'Operation', 'Qty done', 'Rejected', 'Rejection reason', 'Hours', 'Remarks']
+const HEADERS = ['Employee', 'Part No', 'Part Name', 'Operation', 'Step', 'Qty done', 'Rejected', 'Rejection reason', 'Hours', 'Remarks']
 
 /** Production → Manual Operations: employee-wise manual work per date + shift
  * (demo UX: shift, employee, part no with part name filled in). */
@@ -38,11 +42,17 @@ export default function ManualOperationsScreen({ role }) {
   const [status, setStatus] = useState({}) // row key -> { errors, saveError }
   const [banner, setBanner] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [confirm, setConfirm] = useState(null) // checked rows waiting for warning confirmation
+  const [stockManual, setStockManual] = useState([]) // all dates' manual logs (stock columns), refreshed after save
 
   useEffect(() => {
-    Promise.all([shiftsApi.list(), employeesApi.list(), productsApi.list(), operationsApi.list(), reasonsApi.list()])
-      .then(([shifts, employees, products, operations, reasons]) => {
-        setMasters({ shifts, employees, products, operations, reasons })
+    Promise.all([
+      shiftsApi.list(), employeesApi.list(), productsApi.list(), operationsApi.list(), reasonsApi.list(),
+      listAllRouteSteps(), listProductionForStock(), listManualForStock(), listDispatches(), listReceipts(),
+    ])
+      .then(([shifts, employees, products, operations, reasons, routeSteps, stockProd, manualLogs, dispatches, receipts]) => {
+        setMasters({ shifts, employees, products, operations, reasons, routes: routesByProduct(routeSteps), stockProd, dispatches, receipts })
+        setStockManual(manualLogs)
         const def = defaultShift(shifts)
         setShiftId(def?.id ?? '')
         if (!def) setLoading(false)
@@ -53,13 +63,14 @@ export default function ManualOperationsScreen({ role }) {
       })
   }, [])
 
-  const load = useCallback(async (d, sId) => {
+  const load = useCallback(async (d, sId, m) => {
     setLoading(true)
     setLoadError(null)
     setStatus({})
     setBanner(null)
     try {
-      setRows(buildOpRows(await listManualOpsFor(d, sId)))
+      const opName = (id) => m.operations.find((o) => o.id === id)?.name
+      setRows(buildOpRows(await listManualOpsFor(d, sId), (row) => suggestManualStep(m.routes.get(row.product_id) ?? [], opName(row.operation_id))))
       setDirty(false)
     } catch (e) {
       setLoadError(dbErrorMessage(e, 'Could not load entries.'))
@@ -69,7 +80,7 @@ export default function ManualOperationsScreen({ role }) {
   }, [])
 
   useEffect(() => {
-    if (masters && shiftId) load(date, shiftId)
+    if (masters && shiftId) load(date, shiftId, masters)
   }, [date, shiftId, masters, load])
 
   const lookups = useMemo(() => {
@@ -78,6 +89,7 @@ export default function ManualOperationsScreen({ role }) {
     return {
       shift: masters.shifts.find((s) => s.id === shiftId),
       shiftOptions: activeShifts(masters.shifts),
+      routes: masters.routes,
       productsById: new Map(masters.products.map((p) => [p.id, p])),
       operationsById: new Map(masters.operations.map((o) => [o.id, o])),
       employeeOptions: toOptions(masters.employees, 'code'),
@@ -98,7 +110,13 @@ export default function ManualOperationsScreen({ role }) {
   }
 
   function edit(key, field, value) {
-    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [field]: value } : r)))
+    // Part or operation change -> the matching MANUAL step of the part's route.
+    const withStep = (r) => {
+      if (field !== 'product_id' && field !== 'operation_id') return {}
+      const next = { ...r, [field]: value }
+      return { step_no: suggestManualStep(lookups.routes.get(next.product_id) ?? [], lookups.operationsById.get(next.operation_id)?.name) }
+    }
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [field]: value, ...withStep(r) } : r)))
     setStatus((s) => (s[key] ? { ...s, [key]: undefined } : s))
     setDirty(true)
   }
@@ -109,14 +127,27 @@ export default function ManualOperationsScreen({ role }) {
     setRows((rs) => rs.filter((r) => r.key !== key))
   }
 
-  async function handleSaveAll() {
+  // Stock for "available at step" warnings, without these rows' saved versions.
+  function checkAll() {
+    const onScreen = new Set(rows.filter((r) => r.id).map((r) => r.id))
+    return checkOpRows(rows, {
+      routes: masters.routes,
+      stockCtx: stockContext({ routes: masters.routes, prodLogs: masters.stockProd, manualLogs: stockManual.filter((l) => !onScreen.has(l.id)), dispatches: masters.dispatches, receipts: masters.receipts }),
+    })
+  }
+
+  function handleSaveAll() {
     setBanner(null)
-    const checked = checkOpRows(rows)
-    setStatus(Object.fromEntries(checked.map((c) => [c.row.key, { errors: c.errors }])))
+    const checked = checkAll()
+    setStatus(Object.fromEntries(checked.map((c) => [c.row.key, { errors: c.errors, warnings: c.warnings }])))
     if (checked.length === 0) return setBanner({ tone: 'error', message: 'Nothing to save: every row is empty.' })
     const bad = checked.filter((c) => c.errors.length)
     if (bad.length) return setBanner({ tone: 'error', message: `${bad.length} row(s) have errors -- fix the rows marked in red, then Save all again.` })
+    if (checked.some((c) => c.warnings.length)) return setConfirm(checked.filter((c) => c.warnings.length))
+    return saveRows(checked)
+  }
 
+  async function saveRows(checked) {
     setSaving(true)
     const userId = await getCurrentUserId().catch(() => null)
     const failures = {}
@@ -141,6 +172,9 @@ export default function ManualOperationsScreen({ role }) {
     setBanner(failed ? { tone: 'error', message: `${ok} row(s) saved, ${failed} failed -- see the rows marked in red.` } : { tone: 'success', message: `${ok} row(s) saved for ${date} (${lookups.shift?.name ?? ''} shift).` })
     setDirty(failed > 0)
     setSaving(false)
+    listManualForStock()
+      .then(setStockManual)
+      .catch(() => {})
   }
 
   const summary = useMemo(() => opsSummary(rows, (id) => lookups?.operationsById.get(id)?.name ?? '?'), [rows, lookups])
@@ -149,6 +183,27 @@ export default function ManualOperationsScreen({ role }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHeader title="Manual Operations" subtitle={canWrite ? 'Employee-wise manual work per date and shift' : 'Read-only access'} />
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        tone="notice"
+        title="Please check these entries"
+        confirmLabel="Save anyway"
+        cancelLabel="Go back"
+        body={
+          <span className="block max-h-64 space-y-1.5 overflow-y-auto">
+            {confirm?.map(({ row, warnings }) => (
+              <span key={row.key} className="block">
+                <strong>{lookups?.productsById.get(row.product_id)?.part_no}</strong>
+                {warnings.map((w) => (
+                  <span key={w} className="block">• {w}</span>
+                ))}
+              </span>
+            ))}
+          </span>
+        }
+        onConfirm={() => saveRows(checkAll())}
+        onClose={() => setConfirm(null)}
+      />
 
       <div className="flex flex-wrap items-center gap-3 border-b border-[#D5E3F4] bg-white px-4 py-2">
         <label className="flex items-center gap-2 text-sm text-slate-700">
@@ -181,9 +236,9 @@ export default function ManualOperationsScreen({ role }) {
         ) : (
           <>
             <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-              <table className="w-full min-w-[1000px] table-fixed text-xs">
+              <table className="w-full min-w-[1100px] table-fixed text-xs">
                 <colgroup>
-                  <col className="w-[190px]" /><col className="w-[130px]" /><col className="w-[140px]" /><col className="w-[130px]" /><col className="w-[64px]" />
+                  <col className="w-[190px]" /><col className="w-[130px]" /><col className="w-[140px]" /><col className="w-[130px]" /><col className="w-[110px]" /><col className="w-[64px]" />
                   <col className="w-[58px]" /><col className="w-[130px]" /><col className="w-[52px]" /><col className="min-w-[110px]" />
                 </colgroup>
                 <thead className="bg-brandsky text-left text-brandnavy">
@@ -198,7 +253,7 @@ export default function ManualOperationsScreen({ role }) {
                     const st = status[row.key]
                     const problems = [...(st?.errors ?? []), ...(st?.saveError ? [st.saveError] : [])]
                     return (
-                      <RowGroup key={row.key} problems={problems}>
+                      <RowGroup key={row.key} problems={problems} warnings={st?.warnings ?? []}>
                         <tr className={`border-t border-slate-200 ${problems.length ? 'bg-red-50' : ''}`}>
                           <td className={`${STICKY} px-1.5 py-1 ${problems.length ? 'bg-red-50' : 'bg-white'}`}>
                             <div className="flex items-center gap-1">
@@ -211,6 +266,7 @@ export default function ManualOperationsScreen({ role }) {
                           <td className="px-1.5 py-1"><SearchableSelect aria-label="Part No" options={lookups.productOptions} value={row.product_id} disabled={ro} onChange={(e) => edit(row.key, 'product_id', e.target.value)} /></td>
                           <td className="truncate px-1.5 py-1 text-slate-700" data-testid="part-name">{lookups.productsById.get(row.product_id)?.name ?? ''}</td>
                           <td className="px-1.5 py-1"><SearchableSelect aria-label="Operation" options={lookups.operationOptions} value={row.operation_id} disabled={ro} onChange={(e) => edit(row.key, 'operation_id', e.target.value)} /></td>
+                          <td className="px-1.5 py-1"><StepSelect route={lookups.routes.get(row.product_id)} value={row.step_no} disabled={ro} onChange={(v) => edit(row.key, 'step_no', v)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Qty done" type="number" min="0" className={NUM} value={row.qty_done} disabled={ro} onChange={(e) => edit(row.key, 'qty_done', e.target.value)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Rejected" type="number" min="0" className={NUM} value={row.rejected_qty} disabled={ro} onChange={(e) => edit(row.key, 'rejected_qty', e.target.value)} /></td>
                           <td className="px-1.5 py-1"><SearchableSelect aria-label="Rejection reason" options={lookups.rejectionOptions} value={row.rejection_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'rejection_reason_id', e.target.value)} /></td>
@@ -256,20 +312,38 @@ export default function ManualOperationsScreen({ role }) {
   )
 }
 
-function RowGroup({ children, problems }) {
+function RowGroup({ children, problems, warnings = [] }) {
   return (
     <>
       {children}
-      {problems.length > 0 && (
+      {(problems.length > 0 || warnings.length > 0) && (
         <tr>
           <td colSpan={HEADERS.length} className="px-2 pb-1.5 text-[11px]">
             {problems.map((p) => (
               <span key={p} role="alert" className="mr-3 inline-block text-red-700">✕ {p}</span>
             ))}
+            {problems.length === 0 && warnings.map((w) => (
+              <span key={w} className="mr-3 inline-block text-amber-700">⚠ {w}</span>
+            ))}
           </td>
         </tr>
       )}
     </>
+  )
+}
+
+/** The part's MANUAL route steps; '—' when it has none. */
+function StepSelect({ route = [], value, disabled, onChange }) {
+  const steps = stepsOfType(route, 'MANUAL')
+  const known = steps.some((s) => String(s.step_no) === String(value))
+  return (
+    <select aria-label="Step" className={CELL} value={value ?? ''} disabled={disabled || (steps.length === 0 && !value)} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{steps.length ? 'Select...' : '—'}</option>
+      {value && !known && <option value={value}>{value} (not a manual step)</option>}
+      {steps.map((s) => (
+        <option key={s.step_no} value={String(s.step_no)}>{s.step_no} – {s.operation}</option>
+      ))}
+    </select>
   )
 }
 

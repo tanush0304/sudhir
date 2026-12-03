@@ -1,6 +1,10 @@
 // Pure rules for Production → Manual Operations ("manual operation logs",
 // sql/007_shifts_manual_ops.sql). One grid row = one saved record; rows are
-// per date + shift.
+// per date + shift. step_no = the product's MANUAL route step (sql/009);
+// stock: route/stageStock.js.
+
+import { overAvailableWarnings } from '../route/stageStock'
+import { entryStepError } from '../route/routeRules'
 
 const ENTRY_FIELDS = ['employee_id', 'product_id', 'operation_id', 'qty_done', 'rejected_qty', 'rejection_reason_id', 'hours', 'remarks']
 
@@ -13,7 +17,7 @@ const str = (v) => (v === null || v === undefined ? '' : String(v))
 
 /** A fresh, empty row. */
 export function emptyOpRow() {
-  return { key: newKey(), id: null, employee_id: '', product_id: '', operation_id: '', qty_done: '', rejected_qty: '', rejection_reason_id: '', hours: '', remarks: '' }
+  return { key: newKey(), id: null, employee_id: '', product_id: '', operation_id: '', step_no: '', qty_done: '', rejected_qty: '', rejection_reason_id: '', hours: '', remarks: '' }
 }
 
 /** A row from a saved record (numbers as strings for inputs). */
@@ -24,6 +28,7 @@ export function opRowFromLog(log) {
     employee_id: str(log.employee_id),
     product_id: str(log.product_id),
     operation_id: str(log.operation_id),
+    step_no: str(log.step_no),
     qty_done: str(log.qty_done),
     rejected_qty: str(log.rejected_qty),
     rejection_reason_id: str(log.rejection_reason_id),
@@ -32,9 +37,15 @@ export function opRowFromLog(log) {
   }
 }
 
-/** Saved rows for the date + shift, or one empty row when there are none. */
-export function buildOpRows(logs) {
-  return logs.length ? logs.map(opRowFromLog) : [emptyOpRow()]
+/** Saved rows for the date + shift, or one empty row when there are none.
+ * Rows saved before routes (no step) get suggestStep(row), so re-saving assigns it. */
+export function buildOpRows(logs, suggestStep = () => '') {
+  if (!logs.length) return [emptyOpRow()]
+  return logs.map((log) => {
+    const row = opRowFromLog(log)
+    if (!row.step_no) row.step_no = suggestStep(row) ?? ''
+    return row
+  })
 }
 
 /** New row nobody has typed in: skipped on save. Saved rows are never empty. */
@@ -70,9 +81,24 @@ export function opRowErrors(row) {
   return errors
 }
 
-/** Filled rows with their errors: [{ row, errors }]. */
-export function checkOpRows(rows) {
-  return rows.filter((r) => !isOpRowEmpty(r)).map((row) => ({ row, errors: opRowErrors(row) }))
+/** Filled rows with their errors and warnings: [{ row, errors, warnings }].
+ * routes: Map<productId, route steps> -- step required / must be a MANUAL
+ * step when the product has some. stockCtx: route/stageStock context WITHOUT
+ * these rows' saved versions -- warns when qty done is more than available. */
+export function checkOpRows(rows, { routes, stockCtx } = {}) {
+  const filled = rows.filter((r) => !isOpRowEmpty(r))
+  const overUse = stockCtx
+    ? overAvailableWarnings(
+        stockCtx,
+        filled.map((r) => ({ key: r.key, product_id: r.product_id, step_no: r.step_no, qty: num(r.qty_done), log: { product_id: r.product_id, step_no: r.step_no, qty_done: num(r.qty_done), rejected_qty: num(r.rejected_qty) } })),
+        'Qty done',
+        'manualLogs'
+      )
+    : new Map()
+  return filled.map((row) => {
+    const stepError = routes && !blank(row.product_id) ? entryStepError(routes.get(row.product_id) ?? [], 'MANUAL', row.step_no) : null
+    return { row, errors: [...opRowErrors(row), ...(stepError ? [stepError] : [])], warnings: overUse.has(row.key) ? [overUse.get(row.key)] : [] }
+  })
 }
 
 /** DB payload for a filled row. */
@@ -84,6 +110,7 @@ export function toOpPayload(row, entryDate, shiftId) {
     employee_id: row.employee_id,
     product_id: row.product_id,
     operation_id: row.operation_id,
+    step_no: blank(row.step_no) ? null : Number(row.step_no),
     qty_done: num(row.qty_done),
     rejected_qty: num(row.rejected_qty),
     rejection_reason_id: num(row.rejected_qty) > 0 ? orNull(row.rejection_reason_id) : null,

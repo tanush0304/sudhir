@@ -3,6 +3,7 @@ import {
   receiptTotals, pendingQty, productionTotals, firstProductionDates, availableToSend, lotAlerts,
   addDays, daysBetween, suggestProdRange, nextDcNo, checkDispatch, checkReceipt, filterRows,
 } from './jobWorkRules'
+import { routesByProduct, stockContext } from '../route/stageStock'
 
 // Product p1 goes Plating (step 1) then Heat treatment (step 2).
 const logs = [
@@ -20,7 +21,10 @@ const receipts = [
   { id: 'r3', dispatch_id: 'd2', received_qty: 100, vendor_reject_qty: 0 },
 ]
 const prodTotals = productionTotals(logs)
-const ctx = { prodTotals, dispatches, receipts }
+const jw = (product_id, step_no, operation) => ({ product_id, step_no, step_type: 'JOBWORK', operation })
+const routes = routesByProduct([jw('p1', 1, 'Plating'), jw('p1', 2, 'Heat treatment'), jw('p1', 3, 'Passivation'), jw('p2', 1, 'Plating'), jw('p9', 1, 'Plating')])
+// logs have no step (pre-route production) and the routes start with job work
+const ctx = { ctx: stockContext({ routes, prodLogs: logs, dispatches, receipts }) }
 
 describe('totals and pending', () => {
   it('net production = produced - rejected, per product', () => {
@@ -63,18 +67,17 @@ describe('available to send', () => {
 })
 
 describe('lot alerts', () => {
-  const stepsByProduct = new Map([['p1', [{ step_no: 1 }]], ['p2', [{ step_no: 1 }]]])
-  it('lists products whose step-1 available >= lot size', () => {
+  it('lists products whose first job-work step available >= lot size', () => {
     const products = [
       { id: 'p1', part_no: 'A', lot_size: 950, is_active: true }, // available 950
       { id: 'p2', part_no: 'B', lot_size: 200, is_active: true }, // available 100
-      { id: 'p3', part_no: 'C', lot_size: 1, is_active: true }, // no steps
+      { id: 'p3', part_no: 'C', lot_size: 1, is_active: true }, // no route
     ]
-    expect(lotAlerts({ products, stepsByProduct, ...ctx }).map((a) => [a.product.part_no, a.available])).toEqual([['A', 950]])
+    expect(lotAlerts({ products, ...ctx }).map((a) => [a.product.part_no, a.available])).toEqual([['A', 950]])
   })
   it('ignores products without a lot size, or inactive ones', () => {
     const products = [{ id: 'p1', lot_size: null }, { id: 'p2', lot_size: 1, is_active: false }]
-    expect(lotAlerts({ products, stepsByProduct, ...ctx })).toEqual([])
+    expect(lotAlerts({ products, ...ctx })).toEqual([])
   })
 })
 

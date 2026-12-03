@@ -1,7 +1,11 @@
 // Pure rules for the Production Log grid ("production logs", sql/001_init.sql).
-// One grid row = one (entry_date, shift_id, machine_id, product_id) record.
+// One grid row = one (entry_date, shift_id, machine_id, product_id, step_no) record.
+// step_no = the product's MACHINE route step (sql/009); stock: route/stageStock.js.
 
-// Fields a person types in. machine_id / product_id / shift_hours are
+import { overAvailableWarnings } from '../route/stageStock'
+import { entryStepError } from '../route/routeRules'
+
+// Fields a person types in. machine_id / product_id / step_no / shift_hours are
 // pre-filled, so they don't make a row "filled" on their own.
 const ENTRY_FIELDS = ['operator_id', 'lunch_min', 'produced_qty', 'rejected_qty', 'rejection_reason_id', 'downtime_min', 'downtime_reason_id', 'remarks']
 
@@ -12,12 +16,13 @@ const blank = (v) => v === null || v === undefined || String(v).trim() === ''
 const num = (v) => (blank(v) ? 0 : Number(v))
 
 /** A fresh grid row for a machine, product pre-filled from its default. */
-export function emptyRow(machine, productId = machine.default_product_id ?? '', shiftHours = '8') {
+export function emptyRow(machine, productId = machine.default_product_id ?? '', shiftHours = '8', stepNo = '') {
   return {
     key: newKey(),
     id: null,
     machine_id: machine.id,
     product_id: productId ?? '',
+    step_no: stepNo ?? '',
     operator_id: '',
     shift_hours: shiftHours,
     lunch_min: '',
@@ -38,6 +43,7 @@ export function rowFromLog(log) {
     id: log.id,
     machine_id: log.machine_id,
     product_id: s(log.product_id),
+    step_no: s(log.step_no),
     operator_id: s(log.operator_id),
     shift_hours: s(log.shift_hours),
     lunch_min: s(log.lunch_min),
@@ -53,17 +59,21 @@ export function rowFromLog(log) {
 /** Grid for a date: saved rows first (grouped by machine, machine order),
  * then one empty row for every active machine that has none. Saved rows for
  * machines no longer active are still shown, so nothing saved is hidden. */
-export function buildGrid(machines, logs, shiftHours = '8') {
+export function buildGrid(machines, logs, shiftHours = '8', suggestStep = () => '') {
   const rows = []
   const byMachine = new Map()
+  const machineById = new Map(machines.map((m) => [m.id, m]))
   for (const log of logs) {
     if (!byMachine.has(log.machine_id)) byMachine.set(log.machine_id, [])
-    byMachine.get(log.machine_id).push(rowFromLog(log))
+    const row = rowFromLog(log)
+    // Saved before routes (no step): suggest one, so re-saving assigns it.
+    if (!row.step_no && machineById.has(log.machine_id)) row.step_no = suggestStep(machineById.get(log.machine_id), row.product_id) ?? ''
+    byMachine.get(log.machine_id).push(row)
   }
   for (const m of machines) {
     const saved = byMachine.get(m.id)
     if (saved) rows.push(...saved)
-    else if (m.is_active !== false) rows.push(emptyRow(m, undefined, shiftHours))
+    else if (m.is_active !== false) rows.push(emptyRow(m, undefined, shiftHours, suggestStep(m, m.default_product_id ?? '')))
     byMachine.delete(m.id)
   }
   for (const saved of byMachine.values()) rows.push(...saved)
@@ -114,8 +124,8 @@ export function rowErrors(row, others = []) {
   }
   if (num(row.rejected_qty) > 0 && blank(row.rejection_reason_id)) errors.push('Rejection reason is required when rejected > 0.')
   if (num(row.downtime_min) > 0 && blank(row.downtime_reason_id)) errors.push('Downtime reason is required when downtime > 0.')
-  if (!blank(row.product_id) && others.some((o) => o.machine_id === row.machine_id && o.product_id === row.product_id)) {
-    errors.push('This machine already has a row for this product on this date and shift.')
+  if (!blank(row.product_id) && others.some((o) => o.machine_id === row.machine_id && o.product_id === row.product_id && String(o.step_no ?? '') === String(row.step_no ?? ''))) {
+    errors.push('This machine already has a row for this product and step on this date and shift.')
   }
   return errors
 }
@@ -156,6 +166,7 @@ export function toPayload(row, entryDate, shiftId) {
     shift_id: shiftId,
     machine_id: row.machine_id,
     product_id: row.product_id,
+    step_no: blank(row.step_no) ? null : Number(row.step_no),
     operator_id: orNull(row.operator_id),
     shift_hours: Number(row.shift_hours),
     lunch_min: num(row.lunch_min),
@@ -183,17 +194,30 @@ export function operatorClashes(row, others, machinesById, employeesById) {
 }
 
 /** Splits the grid into rows to save (filled) and checks them all.
- * Returns [{ row, errors, warnings }] for filled rows only. */
-export function checkGrid(rows, machinesById, cycleTimes, employeesById) {
+ * Returns [{ row, errors, warnings }] for filled rows only.
+ * routes: Map<productId, route steps> -- step required / must be a MACHINE
+ * step when the product has some. stockCtx: route/stageStock context WITHOUT
+ * this grid's saved rows -- warns when produced is more than available at
+ * the step. */
+export function checkGrid(rows, machinesById, cycleTimes, employeesById, { routes, stockCtx } = {}) {
   const filled = rows.filter((r) => !isRowEmpty(r))
+  const overUse = stockCtx
+    ? overAvailableWarnings(
+        stockCtx,
+        filled.map((r) => ({ key: r.key, product_id: r.product_id, step_no: r.step_no, qty: num(r.produced_qty), log: { product_id: r.product_id, step_no: r.step_no, produced_qty: num(r.produced_qty), rejected_qty: num(r.rejected_qty) } })),
+        'Produced',
+        'prodLogs'
+      )
+    : new Map()
   return filled.map((row) => {
     const others = filled.filter((o) => o !== row)
     const clashes = operatorClashes(row, others, machinesById, employeesById)
     const block = OPERATOR_ON_TWO_MACHINES_BLOCKS
+    const stepError = routes && !blank(row.product_id) ? entryStepError(routes.get(row.product_id) ?? [], 'MACHINE', row.step_no) : null
     return {
       row,
-      errors: [...rowErrors(row, others), ...(block ? clashes : [])],
-      warnings: [...rowWarnings(row, machinesById.get(row.machine_id), cycleTimeFor(cycleTimes, row)), ...(block ? [] : clashes)],
+      errors: [...rowErrors(row, others), ...(stepError ? [stepError] : []), ...(block ? clashes : [])],
+      warnings: [...rowWarnings(row, machinesById.get(row.machine_id), cycleTimeFor(cycleTimes, row)), ...(overUse.has(row.key) ? [overUse.get(row.key)] : []), ...(block ? [] : clashes)],
     }
   })
 }

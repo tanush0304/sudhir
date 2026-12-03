@@ -12,7 +12,7 @@ import { getCurrentUserId } from '../../data/queries/currentUser'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { exportToCsv, exportToPdf } from '../../utils/exportUtils'
 import { todayISO } from '../../utils/dates'
-import { availableToSend, suggestProdRange, nextDcNo, checkDispatch, lotAlerts, filterRows } from './jobWorkRules'
+import { availableToSend, suggestProdRange, nextDcNo, checkDispatch, lotAlerts, filterRows, firstJobWorkStep } from './jobWorkRules'
 import ListFilters, { EMPTY_FILTERS } from './ListFilters'
 
 const LIST_COLUMNS = [
@@ -78,10 +78,10 @@ export default function OutwardDcTab({ data, canWrite, onSaved }) {
   const readOnly = !canWrite || mode === 'view'
 
   const available = form.product_id && form.step_no
-    ? availableToSend({ productId: form.product_id, stepNo: form.step_no, prodTotals: data.prodTotals, dispatches: data.dispatches, receipts: data.receipts, excludeDispatchId: form.id })
+    ? availableToSend({ productId: form.product_id, stepNo: form.step_no, ctx: data.ctx, excludeDispatchId: form.id })
     : null
 
-  const alerts = useMemo(() => lotAlerts(data), [data])
+  const alerts = useMemo(() => lotAlerts({ products: data.products, ctx: data.ctx }), [data])
 
   // Product / step / date drive vendor + suggested production range.
   function applyAuto(next, { vendor = false } = {}) {
@@ -120,14 +120,14 @@ export default function OutwardDcTab({ data, canWrite, onSaved }) {
     setSuccess(null)
   }
 
-  // "Prepare DC" from a lot alert: step 1 of that product, everything else suggested.
+  // "Prepare DC" from a lot alert: the product's first job-work step, everything else suggested.
   function applyAutoFresh({ product_id }) {
-    const base = { ...blankForm(data), product_id, step_no: '1' }
-    const step = (data.stepsByProduct.get(product_id) ?? []).find((s) => Number(s.step_no) === 1)
+    const step = firstJobWorkStep(data.routes.get(product_id) ?? [])
+    const base = { ...blankForm(data), product_id, step_no: step ? String(step.step_no) : '' }
     return {
       ...base,
       vendor_id: step?.default_vendor_id ?? '',
-      ...suggestProdRange({ productId: product_id, stepNo: 1, dcDate: base.dc_date, dispatches: data.dispatches, firstProdDates: data.firstProdDates }),
+      ...(step ? suggestProdRange({ productId: product_id, stepNo: step.step_no, dcDate: base.dc_date, dispatches: data.dispatches, firstProdDates: data.firstProdDates }) : {}),
     }
   }
 
@@ -214,7 +214,7 @@ export default function OutwardDcTab({ data, canWrite, onSaved }) {
         {success && <Banner tone="success" message={success} onClose={() => setSuccess(null)} />}
 
         <section aria-label="Lot alerts" className={`rounded-lg border px-3 py-2 text-xs ${alerts.length ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-white'}`}>
-          <h2 className="mb-1 text-sm font-semibold text-slate-800">Lot alerts — ready to send for job work (step 1)</h2>
+          <h2 className="mb-1 text-sm font-semibold text-slate-800">Lot alerts — ready to send for job work (first job-work step)</h2>
           {alerts.length === 0 ? (
             <p className="text-slate-600">No product has reached its lot size.</p>
           ) : (
@@ -247,7 +247,7 @@ export default function OutwardDcTab({ data, canWrite, onSaved }) {
                 <SearchableSelect aria-label="Product" options={data.jobWorkProductOptions} value={form.product_id} onChange={set('product_id')} disabled={readOnly || lockedByReceipts} />
               </Field>
               <Field label="Step" required name="step_no">
-                <SearchableSelect aria-label="Step" options={steps.map((s) => ({ value: String(s.step_no), label: `${s.step_no} – ${s.process}` }))} value={form.step_no} onChange={set('step_no')} disabled={readOnly || lockedByReceipts || !form.product_id} />
+                <SearchableSelect aria-label="Step" options={steps.map((s) => ({ value: String(s.step_no), label: `${s.step_no} – ${s.operation}` }))} value={form.step_no} onChange={set('step_no')} disabled={readOnly || lockedByReceipts || !form.product_id} />
               </Field>
               <Field label="Vendor" required name="vendor_id" width="long">
                 <SearchableSelect aria-label="Vendor" options={data.vendorOptions} value={form.vendor_id} onChange={set('vendor_id')} disabled={readOnly || lockedByReceipts} />

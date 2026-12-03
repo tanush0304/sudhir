@@ -50,7 +50,7 @@ describe('payload and summary', () => {
   it('types numbers, blanks -> null / 0; reason dropped when nothing rejected', () => {
     expect(toOpPayload(row({ remarks: ' ok ', rejection_reason_id: 'r1' }), '2026-12-03', 's1')).toEqual({
       entry_date: '2026-12-03', shift_id: 's1', employee_id: 'e1', product_id: 'p1', operation_id: 'o1',
-      qty_done: 100, rejected_qty: 0, rejection_reason_id: null, hours: null, remarks: 'ok',
+      qty_done: 100, rejected_qty: 0, rejection_reason_id: null, hours: null, remarks: 'ok', step_no: null,
     })
     expect(toOpPayload(row({ rejected_qty: '3', rejection_reason_id: 'r1', hours: '2.5' }), 'd', 's')).toMatchObject({ rejected_qty: 3, rejection_reason_id: 'r1', hours: 2.5 })
   })
@@ -63,5 +63,17 @@ describe('payload and summary', () => {
       { operation_id: 'o1', name: 'Deburring', qtyDone: 130, rejected: 3 },
       { operation_id: 'o2', name: 'Marking', qtyDone: 50, rejected: 0 },
     ])
+  })
+})
+
+describe('route step', () => {
+  const routes = new Map([['p1', [{ step_no: 1, step_type: 'MACHINE', operation: 'Turning' }, { step_no: 2, step_type: 'MANUAL', operation: 'Deburring' }]]])
+  it('step required and must be a manual step when the route has some', () => {
+    expect(checkOpRows([row()], { routes })[0].errors).toContain('Step is required (this product has manual steps on its route).')
+    expect(checkOpRows([row({ step_no: '1' })], { routes })[0].errors).toContain("Pick one of this product's manual steps.")
+    expect(checkOpRows([row({ step_no: '2' })], { routes })[0].errors).toEqual([])
+  })
+  it('old rows without a step get the suggested one', () => {
+    expect(buildOpRows([{ id: 'a', product_id: 'p1', step_no: null }], () => '2')[0].step_no).toBe('2')
   })
 })

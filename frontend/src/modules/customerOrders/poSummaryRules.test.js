@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { monthStart, monthLabel, dispatchedByMonth, poStatus, poSummary, duplicateSchedule, productsForCustomer, filterSchedules } from './poSummaryRules'
 import { dbErrorMessage } from '../../utils/dbErrors'
-import { processOptions } from '../masters/JobWorkStepsSection'
 
 const TODAY = new Date(2026, 11, 3) // 3 Dec 2026
 const sched = (over) => ({ id: 's', customer_id: 'c1', product_id: 'p1', month: '2026-12-01', scheduled_qty: 1000, ...over })
@@ -79,12 +78,5 @@ describe('schedule rules', () => {
     expect(dbErrorMessage({ code: '23505', message: 'duplicate key', details: 'Key (customer_id, product_id, month)=(c1, p1, 2026-12-01) already exists.' }))
       .toBe('This customer already has a schedule for this product and month -- edit that one instead.')
     expect(dbErrorMessage({ code: '23505', message: 'duplicate key', details: 'Key (process)=(Plating) already exists.' })).toBe('Process Plating already exists.')
-  })
-})
-
-describe('job-work step process dropdown', () => {
-  it('lists active Job Work Master processes, keeping an old value visible', () => {
-    expect(processOptions(['Plating', 'Heat treatment'], 'Plating').map((o) => o.value)).toEqual(['Plating', 'Heat treatment'])
-    expect(processOptions(['Plating'], 'Blackening')[0]).toEqual({ value: 'Blackening', label: 'Blackening (not in Job Work Master)' })
   })
 })

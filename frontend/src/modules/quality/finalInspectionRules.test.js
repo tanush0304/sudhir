@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  lastStepByProduct,
   inspectedTotals,
   receiptSources,
   inHouseAvailable,
@@ -12,10 +11,6 @@ import {
   inspectionSummary,
 } from './finalInspectionRules'
 
-const steps = [
-  { product_id: 'p1', step_no: 1 },
-  { product_id: 'p1', step_no: 2 },
-]
 const dispatchesById = new Map([
   ['d1', { id: 'd1', product_id: 'p1', step_no: 1, dc_no: 'DC-1' }],
   ['d2', { id: 'd2', product_id: 'p1', step_no: 2, dc_no: 'DC-2' }],
@@ -29,11 +24,6 @@ const form = (over = {}) => ({ product_id: 'p1', inspection_date: '2026-12-03', 
 const ctx = { isJobWork: true, receipt: receipts[1], available: 60 }
 
 describe('sources and availability', () => {
-  it('last step per product; none = in-house', () => {
-    const last = lastStepByProduct(steps)
-    expect(last.get('p1')).toBe(2)
-    expect(last.get('p9')).toBeUndefined()
-  })
   it('inspected totals split by receipt / in-house, with exclusion', () => {
     const t = inspectedTotals([
       { id: 'a', receipt_id: 'r2', product_id: 'p1', inspected_qty: 20 },
@@ -51,10 +41,10 @@ describe('sources and availability', () => {
     const src = receiptSources({ productId: 'p1', lastStep: 2, receipts, dispatchesById, inspectedByReceipt: new Map() })
     expect(src.map((s) => s.receipt.id)).toEqual(['r3', 'r2'])
   })
-  it('in-house available = net production - inspected, never below 0', () => {
-    expect(inHouseAvailable('p5', new Map([['p5', 500]]), new Map([['p5', 120]]))).toBe(380)
-    expect(inHouseAvailable('p5', new Map([['p5', 100]]), new Map([['p5', 120]]))).toBe(0)
-    expect(inHouseAvailable('p6', new Map(), new Map())).toBe(0)
+  it('in-house available = finished output - inspected, never below 0', () => {
+    expect(inHouseAvailable('p5', 500, new Map([['p5', 120]]))).toBe(380)
+    expect(inHouseAvailable('p5', 100, new Map([['p5', 120]]))).toBe(0)
+    expect(inHouseAvailable('p6', 0, new Map())).toBe(0)
   })
 })
 
