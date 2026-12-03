@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Building2, Truck, Package, Cog, AlertTriangle, Users, UserCog, Timer } from 'lucide-react'
+import { Building2, Truck, Package, Cog, AlertTriangle, Users, UserCog, Timer, Clock, Hammer } from 'lucide-react'
 import MasterFormScreen from '../../components/MasterFormScreen'
 import ComingSoon from '../../components/ComingSoon'
 import { customersApi } from '../../data/queries/customers'
@@ -10,6 +10,8 @@ import { reasonsApi, REASON_TYPES } from '../../data/queries/reasons'
 import { employeesApi } from '../../data/queries/employees'
 import { jobWorkMasterApi } from '../../data/queries/jobWorkMaster'
 import { cycleTimesApi } from '../../data/queries/cycleTimes'
+import { shiftsApi } from '../../data/queries/shifts'
+import { operationsApi } from '../../data/queries/operations'
 import { appUsersApi } from '../../data/queries/appUsers'
 import { NAV_ITEMS, ROLES, canSeeSubItem, canWrite as canWriteModule } from '../../utils/constants'
 import { YES_NO_OPTIONS } from '../../utils/numericFields'
@@ -125,6 +127,67 @@ export default function MastersModule({ activeTab, role }) {
           listColumns={[{ key: 'process', label: 'Process' }, { key: 'description', label: 'Description' }, STATUS_COLUMN]}
           searchFields={['process', 'description', 'status']}
           api={jobWorkMasterApi}
+        />
+      )
+    case 'shift':
+      return (
+        <MasterFormScreen
+          {...common}
+          title="Shift Master"
+          subtitle="Regular hours = default shift hours in Production Data Entry"
+          recordType="shift"
+          codeField="name"
+          nameField="name"
+          emptyForm={{ name: '', start_time: '', end_time: '', regular_hours: '8', is_active: true }}
+          sections={[
+            {
+              icon: Clock,
+              title: '1. Shift Details',
+              subtitle: 'End before start = overnight shift',
+              width: 'full',
+              columns: 2,
+              fields: [
+                { key: 'name', label: 'Shift Name', required: true },
+                { key: 'regular_hours', label: 'Regular Hours', required: true, type: 'number', number: { min: 0, max: 24 } },
+                { key: 'start_time', label: 'Start Time', required: true, type: 'time' },
+                { key: 'end_time', label: 'End Time', required: true, type: 'time' },
+              ],
+            },
+          ]}
+          validateExtra={(cleaned) =>
+            Math.round(Number(cleaned.regular_hours) * 10) !== Number(cleaned.regular_hours) * 10
+              ? { error: 'Regular hours can have at most one decimal (e.g. 8.5).', field: 'regular_hours' }
+              : null
+          }
+          listColumns={[{ key: 'name', label: 'Shift' }, { key: 'start_time', label: 'Start' }, { key: 'end_time', label: 'End' }, { key: 'regular_hours', label: 'Regular Hours' }, STATUS_COLUMN]}
+          searchFields={['name', 'status']}
+          api={shiftsApi}
+        />
+      )
+    case 'operations':
+      return (
+        <MasterFormScreen
+          {...common}
+          title="Operations Master"
+          subtitle="Manual operations used in Production → Manual Operations"
+          recordType="operation"
+          codeField="name"
+          nameField="name"
+          emptyForm={{ name: '', description: '', is_active: true }}
+          sections={[
+            {
+              icon: Hammer,
+              title: '1. Operation',
+              width: 'full',
+              fields: [
+                { key: 'name', label: 'Operation', required: true },
+                { key: 'description', label: 'Description', colSpan: true },
+              ],
+            },
+          ]}
+          listColumns={[{ key: 'name', label: 'Operation' }, { key: 'description', label: 'Description' }, STATUS_COLUMN]}
+          searchFields={['name', 'description', 'status']}
+          api={operationsApi}
         />
       )
     case 'product':

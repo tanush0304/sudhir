@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 
 const q = vi.hoisted(() => ({
-  listLogsForDate: vi.fn(),
+  listLogsForShift: vi.fn(),
   insertLog: vi.fn(),
   updateLog: vi.fn(),
 }))
@@ -18,13 +18,17 @@ vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().moc
 vi.mock('../../data/queries/cycleTimes', () => ({
   cycleTimesApi: { list: vi.fn().mockResolvedValue([{ id: 'c1', product_id: 'p1', machine_id: 'm1', cycle_time_sec: 45, is_active: true }]) },
 }))
+vi.mock('../../data/queries/shifts', () => ({ shiftsApi: { list: vi.fn().mockResolvedValue([
+  { id: 's2', name: 'Night', start_time: '20:00:00', regular_hours: 10 },
+  { id: 's1', name: 'Day', start_time: '08:00:00', regular_hours: 8 },
+]) } }))
 vi.mock('../../data/queries/employees', () => ({ employeesApi: { list: vi.fn().mockResolvedValue([]) } }))
 vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'DOWNTIME', reason: 'Breakdown' }]) } }))
 
 import ProductionLogScreen from './ProductionLogScreen'
 
 beforeEach(() => {
-  q.listLogsForDate.mockResolvedValue([])
+  q.listLogsForShift.mockResolvedValue([])
   q.insertLog.mockImplementation(async (payload) => ({ id: `new-${payload.machine_id}`, ...payload }))
 })
 afterEach(() => {
@@ -41,7 +45,8 @@ describe('ProductionLogScreen', () => {
     fireEvent.change(producedInputs()[0], { target: { value: '400' } })
     fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
     await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(1))
-    expect(q.insertLog.mock.calls[0][0]).toMatchObject({ machine_id: 'm1', product_id: 'p1', produced_qty: 400 })
+    expect(q.insertLog.mock.calls[0][0]).toMatchObject({ shift_id: 's1', machine_id: 'm1', product_id: 'p1', produced_qty: 400, shift_hours: 8 })
+    expect(q.listLogsForShift).toHaveBeenCalledWith(expect.any(String), 's1', { includeUnassigned: true })
     expect(q.insertLog.mock.calls[0][1]).toBe('user-1')
     expect(await screen.findByText(/1 row\(s\) saved/)).toBeTruthy()
     // the other machine is listed as missing
@@ -79,18 +84,18 @@ describe('ProductionLogScreen', () => {
   })
 
   it('shows a per-row failure from the DB', async () => {
-    q.insertLog.mockRejectedValueOnce({ code: '23505', message: 'duplicate key value violates unique constraint "x"', details: 'Key (entry_date, machine_id, product_id)=(2026-12-02, m1, p1) already exists.' })
+    q.insertLog.mockRejectedValueOnce({ code: '23505', message: 'duplicate key value violates unique constraint "x"', details: 'Key (entry_date, shift_id, machine_id, product_id)=(2026-12-02, s1, m1, p1) already exists.' })
     render(<ProductionLogScreen role="admin" />)
     await waitFor(() => expect(producedInputs()).toHaveLength(2))
     fireEvent.change(producedInputs()[0], { target: { value: '10' } })
     fireEvent.change(producedInputs()[1], { target: { value: '20' } })
     fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
     expect(await screen.findByText(/1 row\(s\) saved, 1 failed/)).toBeTruthy()
-    expect(screen.getAllByRole('alert').some((el) => /already exists/.test(el.textContent))).toBe(true)
+    expect(screen.getAllByRole('alert').some((el) => /already has a row for this product on this date and shift/.test(el.textContent))).toBe(true)
   })
 
   it('loads saved entries and updates them by id', async () => {
-    q.listLogsForDate.mockResolvedValue([{ id: 'l1', machine_id: 'm1', product_id: 'p1', shift_hours: 8, lunch_min: 30, produced_qty: 100, rejected_qty: 0, downtime_min: 0 }])
+    q.listLogsForShift.mockResolvedValue([{ id: 'l1', machine_id: 'm1', product_id: 'p1', shift_hours: 8, lunch_min: 30, produced_qty: 100, rejected_qty: 0, downtime_min: 0 }])
     q.updateLog.mockImplementation(async (id, payload) => ({ id, ...payload }))
     render(<ProductionLogScreen role="operator" />)
     await waitFor(() => expect(producedInputs()[0].value).toBe('100'))
@@ -106,6 +111,15 @@ describe('ProductionLogScreen', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Add product/ })[0])
     expect(producedInputs()).toHaveLength(3)
     expect(screen.getByText(/changeover/)).toBeTruthy()
+  })
+
+  it('switching shift reloads that shift with its regular hours', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    expect(screen.getByLabelText('Shift').value).toBe('s1')
+    fireEvent.change(screen.getByLabelText('Shift'), { target: { value: 's2' } })
+    await waitFor(() => expect(q.listLogsForShift).toHaveBeenLastCalledWith(expect.any(String), 's2', { includeUnassigned: false }))
+    await waitFor(() => expect(screen.getAllByLabelText('Shift hours')[0].value).toBe('10'))
   })
 
   it('is read-only without write access', async () => {

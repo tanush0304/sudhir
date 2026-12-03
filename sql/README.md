@@ -17,6 +17,7 @@ Table names are lowercase with spaces, so always double-quote them in SQL
 | `004_receipt_guard.sql` | Trigger on `"job order receipt"`: received + rejects for a DC can never exceed the DC's qty |
 | `005_job_work_master.sql` | `"job work master"` (job-work process list) with RLS, seeded from existing job-work steps |
 | `006_cycle_time_master.sql` | `"cycle time master"` (cycle time per product + machine) with RLS; moves `"products master".cycle_time_sec` into it, then drops that column |
+| `007_shifts_manual_ops.sql` | `"shifts master"`, `"operations master"`, `"manual operation logs"` with RLS; adds `shift_id` to `"production logs"` (unique per date + shift + machine + product) |
 
 Run each file once, in this order.
 
@@ -38,6 +39,6 @@ Roles: `admin`, `data_entry`, `stores`, `quality`, `accounts`, `operator`, `view
 
 ## New changes
 
-New changes go in `007_*.sql` onwards (one numbered file per change, e.g.
-`007_views.sql`), run manually in the Supabase SQL Editor. Don't edit a file
+New changes go in `008_*.sql` onwards (one numbered file per change, e.g.
+`008_views.sql`), run manually in the Supabase SQL Editor. Don't edit a file
 that has already been run — add a new one instead.

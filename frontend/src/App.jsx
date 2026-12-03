@@ -69,7 +69,7 @@ function App() {
   }, [userId])
 
   // A module click opens its landing tiles -- or, when the role can see only
-  // one screen in it (Production, Stores, Dashboard), that screen directly.
+  // one screen in it (Stores, Dashboard), that screen directly.
   function handleSelect(key) {
     setShowMainMenu(false)
     setActiveKey(key)

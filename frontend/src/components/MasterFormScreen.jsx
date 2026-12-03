@@ -327,7 +327,7 @@ export default function MasterFormScreen({
                     />
                   ) : (
                     <TextInput
-                      type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'}
+                      type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'time' ? 'time' : f.type === 'email' ? 'email' : 'text'}
                       value={form[f.key] ?? ''}
                       onChange={handleField(f.key)}
                       disabled={readOnly || f.readOnly || !canWrite || (f.lockOnEdit && pkLocked)}

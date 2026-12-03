@@ -9,13 +9,14 @@ import { productsApi } from '../../data/queries/products'
 import { cycleTimesApi } from '../../data/queries/cycleTimes'
 import { employeesApi } from '../../data/queries/employees'
 import { reasonsApi } from '../../data/queries/reasons'
-import { listLogsForDate, insertLog, updateLog } from '../../data/queries/productionLogs'
+import { shiftsApi } from '../../data/queries/shifts'
+import { listLogsForShift, insertLog, updateLog } from '../../data/queries/productionLogs'
 import { getCurrentUserId } from '../../data/queries/currentUser'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { canWrite as canWriteModule } from '../../utils/constants'
 import { todayISO } from '../../utils/dates'
 import { toOptions } from '../../utils/masterOptions'
-import { buildGrid, emptyRow, isRowEmpty, checkGrid, cycleTimeLookup, toPayload, rowFromLog, daySummary, missingMachines, yesterdayISO } from './productionLogRules'
+import { buildGrid, emptyRow, isRowEmpty, checkGrid, cycleTimeLookup, toPayload, rowFromLog, daySummary, missingMachines, yesterdayISO, activeShifts, defaultShift, shiftHoursFor } from './productionLogRules'
 
 const CELL = 'w-full min-w-0 rounded border border-slate-300 px-1.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-brandblue/30 disabled:bg-slate-50 disabled:text-slate-600'
 const NUM = `${CELL} text-right`
@@ -24,6 +25,7 @@ const fmt = (n) => (n === null || n === undefined ? '—' : n.toLocaleString('en
 export default function ProductionLogScreen({ role }) {
   const canWrite = canWriteModule('production', role)
   const [date, setDate] = useState(yesterdayISO)
+  const [shiftId, setShiftId] = useState('')
   const [masters, setMasters] = useState(null) // { machines, products, employees, reasons }
   const [rows, setRows] = useState([])
   const [dirty, setDirty] = useState(false)
@@ -36,18 +38,28 @@ export default function ProductionLogScreen({ role }) {
 
   // Masters once; logs per date.
   useEffect(() => {
-    Promise.all([machinesApi.list(), productsApi.list(), employeesApi.list(), reasonsApi.list(), cycleTimesApi.list()])
-      .then(([machines, products, employees, reasons, cycleTimes]) => setMasters({ machines, products, employees, reasons, cycleTimes }))
-      .catch((e) => setLoadError(dbErrorMessage(e, 'Could not load masters.')))
+    Promise.all([machinesApi.list(), productsApi.list(), employeesApi.list(), reasonsApi.list(), cycleTimesApi.list(), shiftsApi.list()])
+      .then(([machines, products, employees, reasons, cycleTimes, shifts]) => {
+        setMasters({ machines, products, employees, reasons, cycleTimes, shifts })
+        setShiftId(defaultShift(shifts)?.id ?? '')
+        if (!defaultShift(shifts)) setLoading(false)
+      })
+      .catch((e) => {
+        setLoadError(dbErrorMessage(e, 'Could not load masters.'))
+        setLoading(false)
+      })
   }, [])
 
-  const loadDate = useCallback(async (d, machines) => {
+  // Rows saved before shifts existed (no shift) show under the default shift.
+  const loadDate = useCallback(async (d, sId, m) => {
     setLoading(true)
     setLoadError(null)
     setStatus({})
     setBanner(null)
     try {
-      setRows(buildGrid(machines, await listLogsForDate(d)))
+      const shift = m.shifts.find((x) => x.id === sId)
+      const logs = await listLogsForShift(d, sId, { includeUnassigned: sId === defaultShift(m.shifts)?.id })
+      setRows(buildGrid(m.machines, logs, shiftHoursFor(shift)))
       setDirty(false)
     } catch (e) {
       setLoadError(dbErrorMessage(e, 'Could not load entries.'))
@@ -57,13 +69,15 @@ export default function ProductionLogScreen({ role }) {
   }, [])
 
   useEffect(() => {
-    if (masters) loadDate(date, masters.machines)
-  }, [date, masters, loadDate])
+    if (masters && shiftId) loadDate(date, shiftId, masters)
+  }, [date, shiftId, masters, loadDate])
 
   const lookups = useMemo(() => {
     if (!masters) return null
     const active = (list) => list.filter((r) => r.is_active !== false)
     return {
+      shift: masters.shifts.find((x) => x.id === shiftId),
+      shiftOptions: activeShifts(masters.shifts),
       machinesById: new Map(masters.machines.map((m) => [m.id, m])),
       productsById: new Map(masters.products.map((p) => [p.id, p])),
       cycleTimes: cycleTimeLookup(masters.cycleTimes),
@@ -72,12 +86,18 @@ export default function ProductionLogScreen({ role }) {
       rejectionOptions: active(masters.reasons).filter((r) => r.reason_type === 'REJECTION').map((r) => ({ value: r.id, label: r.reason })),
       downtimeOptions: active(masters.reasons).filter((r) => r.reason_type === 'DOWNTIME').map((r) => ({ value: r.id, label: r.reason })),
     }
-  }, [masters])
+  }, [masters, shiftId])
 
   function changeDate(next) {
     if (!next || next === date) return
     if (dirty && !window.confirm('You have unsaved changes for this date. Discard them?')) return
     setDate(next)
+  }
+
+  function changeShift(next) {
+    if (!next || next === shiftId) return
+    if (dirty && !window.confirm('You have unsaved changes for this shift. Discard them?')) return
+    setShiftId(next)
   }
 
   function edit(key, field, value) {
@@ -88,7 +108,7 @@ export default function ProductionLogScreen({ role }) {
 
   function addProduct(row) {
     const machine = lookups.machinesById.get(row.machine_id)
-    const fresh = emptyRow(machine, '')
+    const fresh = emptyRow(machine, '', shiftHoursFor(lookups.shift))
     setRows((rs) => {
       const i = rs.findLastIndex((r) => r.machine_id === row.machine_id)
       return [...rs.slice(0, i + 1), fresh, ...rs.slice(i + 1)]
@@ -126,7 +146,7 @@ export default function ProductionLogScreen({ role }) {
     // One request per row so each failure can be shown on its own row.
     for (const { row } of checked) {
       try {
-        const payload = toPayload(row, date)
+        const payload = toPayload(row, date, shiftId)
         savedByKey[row.key] = row.id ? await updateLog(row.id, payload) : await insertLog(payload, userId)
       } catch (e) {
         failures[row.key] = dbErrorMessage(e)
@@ -141,7 +161,7 @@ export default function ProductionLogScreen({ role }) {
     })
     const failed = Object.keys(failures).length
     const ok = Object.keys(savedByKey).length
-    setBanner(failed ? { tone: 'error', message: `${ok} row(s) saved, ${failed} failed -- see the rows marked in red.` } : { tone: 'success', message: `${ok} row(s) saved for ${date}.` })
+    setBanner(failed ? { tone: 'error', message: `${ok} row(s) saved, ${failed} failed -- see the rows marked in red.` } : { tone: 'success', message: `${ok} row(s) saved for ${date} (${lookups.shift?.name ?? ''} shift).` })
     setDirty(failed > 0)
     setSaving(false)
   }
@@ -179,6 +199,14 @@ export default function ProductionLogScreen({ role }) {
           Date
           <input type="date" aria-label="Entry date" className="rounded border border-slate-300 px-2 py-1 text-sm" value={date} max={todayISO()} onChange={(e) => changeDate(e.target.value)} />
         </label>
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          Shift
+          <select aria-label="Shift" className="rounded border border-slate-300 px-2 py-1 text-sm" value={shiftId} onChange={(e) => changeShift(e.target.value)} disabled={!lookups}>
+            {lookups?.shiftOptions.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </label>
         {canWrite && (
           <button type="button" onClick={handleSaveAll} disabled={saving || loading || !lookups} className="ml-auto inline-flex h-9 items-center gap-2 rounded-lg bg-brandblue px-4 text-[13.5px] font-medium text-white shadow-sm hover:bg-brandnavy disabled:opacity-60">
             <Save size={16} /> {saving ? 'Saving...' : 'Save all'}
@@ -190,7 +218,9 @@ export default function ProductionLogScreen({ role }) {
         <Banner tone="error" message={loadError} />
         {banner && <Banner tone={banner.tone} message={banner.message} onClose={() => setBanner(null)} />}
 
-        {loading || !lookups ? (
+        {masters && !shiftId ? (
+          <p className="text-sm text-slate-500">No active shifts. Add one in Masters → Shift Master.</p>
+        ) : loading || !lookups ? (
           !loadError && <p className="text-sm text-slate-500">Loading...</p>
         ) : rows.length === 0 ? (
           <p className="text-sm text-slate-500">No active machines. Add machines in Masters → Machines.</p>
@@ -259,10 +289,10 @@ export default function ProductionLogScreen({ role }) {
           </div>
         )}
 
-        {lookups && !loading && (
+        {lookups && shiftId && !loading && (
           <div className="grid gap-3 lg:grid-cols-[2fr_3fr]">
             <section aria-label="Day summary" className="rounded-lg border border-slate-200 bg-white p-3">
-              <h2 className="mb-2 text-sm font-semibold text-brandnavy">Day summary — {date}</h2>
+              <h2 className="mb-2 text-sm font-semibold text-brandnavy">Day summary — {date}, {lookups.shift?.name} shift</h2>
               <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
                 <Stat label="Produced" value={fmt(summary.produced)} />
                 <Stat label="Rejected" value={fmt(summary.rejected)} />
@@ -273,7 +303,7 @@ export default function ProductionLogScreen({ role }) {
             <section aria-label="Missing entries" className="rounded-lg border border-slate-200 bg-white p-3">
               <h2 className="mb-2 text-sm font-semibold text-brandnavy">Missing entries</h2>
               {missing.length === 0 ? (
-                <p className="text-sm text-green-700">Every active machine has an entry.</p>
+                <p className="text-sm text-green-700">Every active machine has an entry for this shift.</p>
               ) : (
                 <p className="text-sm text-amber-800">
                   <AlertTriangle size={14} className="mr-1 inline" />

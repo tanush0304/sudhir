@@ -56,14 +56,16 @@ describe('App shell', () => {
     expect(within(nav).getByRole('button', { name: 'Open Masters' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByText('Test Admin')).toBeTruthy()
     expect(tileNames()).toEqual([
-      'Open Employee Master', 'Open Customer Master', 'Open Vendor Master', 'Open Job Work Master',
-      'Open Machine Master', 'Open Product Master', 'Open Cycle Time Master', 'Open Reasons Master', 'Open User Management',
+      'Open Employee Master', 'Open Shift Master', 'Open Customer Master', 'Open Vendor Master', 'Open Job Work Master',
+      'Open Operations Master', 'Open Machine Master', 'Open Product Master', 'Open Cycle Time Master', 'Open Reasons Master', 'Open User Management',
     ])
   })
 
-  it('a module with one screen (Production) opens it directly', async () => {
+  it('Production lands on its tiles; Production Data Entry opens from there', async () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Production' }))
+    expect(tileNames()).toEqual(['Open Production Data Entry', 'Open Manual Operations'])
+    fireEvent.click(screen.getByRole('button', { name: 'Open Production Data Entry' }))
     expect(await screen.findByText('Fake production data entry')).toBeTruthy()
   })
 
@@ -84,13 +86,14 @@ describe('App shell', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Masters' }))
     expect(tileNames()).not.toContain('Open User Management')
-    expect(tileNames()).toHaveLength(8)
+    expect(tileNames()).toHaveLength(10)
   })
 
   it('a crashing screen shows a readable error, and the sidebar still works', async () => {
     crash.on = true
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Production' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open Production Data Entry' }))
     const alert = await screen.findByRole('alert')
     expect(within(alert).getByText('Production Data Entry could not be shown')).toBeTruthy()
     expect(within(alert).getByText('boom: grid failed')).toBeTruthy()

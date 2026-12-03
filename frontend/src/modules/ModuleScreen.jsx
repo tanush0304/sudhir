@@ -8,6 +8,7 @@ import { landingTiles } from './moduleLandings'
 // Lazy: each module loads on first open (Masters / lists pull in the export libraries).
 const MastersModule = lazy(() => import('./masters/MastersModule'))
 const ProductionLogScreen = lazy(() => import('./productionLog/ProductionLogScreen'))
+const ManualOperationsScreen = lazy(() => import('./manualOperations/ManualOperationsScreen'))
 const JobWorkModule = lazy(() => import('./jobWork/JobWorkModule'))
 const CustomerScheduleScreen = lazy(() => import('./customerOrders/CustomerScheduleScreen'))
 const PoSummaryScreen = lazy(() => import('./customerOrders/PoSummaryScreen'))
@@ -15,7 +16,7 @@ const PoSummaryScreen = lazy(() => import('./customerOrders/PoSummaryScreen'))
 /** module key -> sub key -> ({ role }) => screen. Sub-screens not listed here are placeholders. */
 export const SCREENS = {
   masters: Object.fromEntries(
-    ['employee', 'customer', 'vendor', 'job-work', 'machine', 'product', 'cycle-time', 'reasons', 'users'].map((k) => [k, ({ role }) => <MastersModule activeTab={k} role={role} />])
+    ['employee', 'shift', 'customer', 'vendor', 'job-work', 'operations', 'machine', 'product', 'cycle-time', 'reasons', 'users'].map((k) => [k, ({ role }) => <MastersModule activeTab={k} role={role} />])
   ),
   'customer-order': {
     schedule: ({ role }) => <CustomerScheduleScreen role={role} />,
@@ -23,6 +24,7 @@ export const SCREENS = {
   },
   production: {
     'production-data-entry': ({ role }) => <ProductionLogScreen role={role} />,
+    'manual-operations': ({ role }) => <ManualOperationsScreen role={role} />,
   },
   'job-order': {
     dispatch: ({ role }) => <JobWorkModule role={role} screen="dispatch" />,

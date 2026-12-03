@@ -3,7 +3,7 @@ export const ROLES = ['admin', 'data_entry', 'stores', 'quality', 'accounts', 'o
 
 // Sidebar / Main Menu modules, in the demo app's order and naming.
 // `writeRoles` mirrors the insert/update RLS policies in sql/002_rls.sql (and
-// 005 for "job work master"). Every active user (including `viewer`) can open
+// 005 / 006 / 007 for the masters and logs added later). Every active user (including `viewer`) can open
 // every page; anyone not in `writeRoles` sees it read-only. A sub-item with
 // `roles` is hidden from everyone else (User Management: admin only).
 // Clicking a module opens its landing tiles; a module with a single screen
@@ -15,9 +15,11 @@ export const NAV_ITEMS = [
     writeRoles: ['admin'],
     subItems: [
       { key: 'employee', label: 'Employee Master', description: 'Manage operator names and codes.' },
+      { key: 'shift', label: 'Shift Master', description: 'Shifts, timings and regular hours.' },
       { key: 'customer', label: 'Customer Master', description: 'Manage customer details and GST information.' },
       { key: 'vendor', label: 'Vendor Master', description: 'Manage job-work vendor details.' },
       { key: 'job-work', label: 'Job Work Master', description: 'Manage job-work processes (plating, heat treatment...).' },
+      { key: 'operations', label: 'Operations Master', description: 'Manual operations (deburring, marking...).' },
       { key: 'machine', label: 'Machine Master', description: 'Manage machines and their default product.' },
       { key: 'product', label: 'Product Master', description: 'Manage parts, customer, lot size and job-work steps.' },
       { key: 'cycle-time', label: 'Cycle Time Master', description: 'Cycle time per product and machine.' },
@@ -38,7 +40,10 @@ export const NAV_ITEMS = [
     key: 'production',
     label: 'Production',
     writeRoles: ['admin', 'data_entry', 'operator'],
-    subItems: [{ key: 'production-data-entry', label: 'Production Data Entry', description: 'Daily machine-wise production entries.' }],
+    subItems: [
+      { key: 'production-data-entry', label: 'Production Data Entry', description: 'Machine-wise production entries per date and shift.' },
+      { key: 'manual-operations', label: 'Manual Operations', description: 'Employee-wise manual work per date and shift.' },
+    ],
   },
   {
     key: 'job-order',

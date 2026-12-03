@@ -1,5 +1,5 @@
 // Pure rules for the Production Log grid ("production logs", sql/001_init.sql).
-// One grid row = one (entry_date, machine_id, product_id) record.
+// One grid row = one (entry_date, shift_id, machine_id, product_id) record.
 
 // Fields a person types in. machine_id / product_id / shift_hours are
 // pre-filled, so they don't make a row "filled" on their own.
@@ -12,14 +12,14 @@ const blank = (v) => v === null || v === undefined || String(v).trim() === ''
 const num = (v) => (blank(v) ? 0 : Number(v))
 
 /** A fresh grid row for a machine, product pre-filled from its default. */
-export function emptyRow(machine, productId = machine.default_product_id ?? '') {
+export function emptyRow(machine, productId = machine.default_product_id ?? '', shiftHours = '8') {
   return {
     key: newKey(),
     id: null,
     machine_id: machine.id,
     product_id: productId ?? '',
     operator_id: '',
-    shift_hours: '8',
+    shift_hours: shiftHours,
     lunch_min: '',
     produced_qty: '',
     rejected_qty: '',
@@ -53,7 +53,7 @@ export function rowFromLog(log) {
 /** Grid for a date: saved rows first (grouped by machine, machine order),
  * then one empty row for every active machine that has none. Saved rows for
  * machines no longer active are still shown, so nothing saved is hidden. */
-export function buildGrid(machines, logs) {
+export function buildGrid(machines, logs, shiftHours = '8') {
   const rows = []
   const byMachine = new Map()
   for (const log of logs) {
@@ -63,7 +63,7 @@ export function buildGrid(machines, logs) {
   for (const m of machines) {
     const saved = byMachine.get(m.id)
     if (saved) rows.push(...saved)
-    else if (m.is_active !== false) rows.push(emptyRow(m))
+    else if (m.is_active !== false) rows.push(emptyRow(m, undefined, shiftHours))
     byMachine.delete(m.id)
   }
   for (const saved of byMachine.values()) rows.push(...saved)
@@ -115,7 +115,7 @@ export function rowErrors(row, others = []) {
   if (num(row.rejected_qty) > 0 && blank(row.rejection_reason_id)) errors.push('Rejection reason is required when rejected > 0.')
   if (num(row.downtime_min) > 0 && blank(row.downtime_reason_id)) errors.push('Downtime reason is required when downtime > 0.')
   if (!blank(row.product_id) && others.some((o) => o.machine_id === row.machine_id && o.product_id === row.product_id)) {
-    errors.push('This machine already has a row for this product on this date.')
+    errors.push('This machine already has a row for this product on this date and shift.')
   }
   return errors
 }
@@ -149,10 +149,11 @@ export function rowWarnings(row, machine, cycleTimeSec) {
 }
 
 /** DB payload for a filled row (blank optional values -> null, numbers typed). */
-export function toPayload(row, entryDate) {
+export function toPayload(row, entryDate, shiftId) {
   const orNull = (v) => (blank(v) ? null : v)
   return {
     entry_date: entryDate,
+    shift_id: shiftId,
     machine_id: row.machine_id,
     product_id: row.product_id,
     operator_id: orNull(row.operator_id),
@@ -198,4 +199,21 @@ export function yesterdayISO(now = new Date()) {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
   const p = (n) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+/** Active shifts, start-time order. */
+export function activeShifts(shifts) {
+  return shifts.filter((s) => s.is_active !== false).sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
+}
+
+/** Default shift: the active one named "Day", else the first active one; null when none. */
+export function defaultShift(shifts) {
+  const active = activeShifts(shifts)
+  return active.find((s) => String(s.name).trim().toLowerCase() === 'day') ?? active[0] ?? null
+}
+
+/** Shift hours for a new row: the shift's regular hours (8 when unknown). */
+export function shiftHoursFor(shift) {
+  const h = Number(shift?.regular_hours)
+  return Number.isFinite(h) && shift?.regular_hours !== null && shift?.regular_hours !== '' ? String(h) : '8'
 }

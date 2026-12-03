@@ -2,7 +2,7 @@
 -- 001_init.sql  —  Production & Dispatch Data System (initial schema)
 -- Run once in Supabase SQL Editor on a fresh project.
 -- Table names are lowercase with spaces -> always "double-quote" them.
--- RLS policies -> 002_rls.sql   |   Grants -> 003_grants.sql   |   Stock / PPM views -> 007 (planned)
+-- RLS policies -> 002_rls.sql   |   Grants -> 003_grants.sql   |   Stock / PPM views -> 008 (planned)
 -- =====================================================================
 
 -- ---------- helper: auto-update updated_at ----------

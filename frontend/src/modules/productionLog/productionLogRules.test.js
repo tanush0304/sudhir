@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cycleTimeLookup, cycleTimeFor, capacity, runMinutes, emptyRow, isRowEmpty, rowErrors, rowWarnings, checkGrid, toPayload, daySummary, missingMachines, buildGrid, yesterdayISO } from './productionLogRules'
+import { cycleTimeLookup, cycleTimeFor, capacity, runMinutes, emptyRow, isRowEmpty, rowErrors, rowWarnings, checkGrid, toPayload, daySummary, missingMachines, buildGrid, yesterdayISO, activeShifts, defaultShift, shiftHoursFor } from './productionLogRules'
 
 const M1 = { id: 'm1', code: 'CNC-03', default_product_id: 'p1', is_active: true }
 const M2 = { id: 'm2', code: 'CNC-06', default_product_id: 'p2', is_active: true }
@@ -64,9 +64,9 @@ describe('validation (blocking)', () => {
     expect(rowErrors(row({ produced_qty: '-1' }))).toContain('Produced must be a whole number, 0 or more.')
     expect(rowErrors(row({ produced_qty: '1.5' }))).toContain('Produced must be a whole number, 0 or more.')
   })
-  it('same machine + same product twice on one date is refused; another product is fine', () => {
+  it('same machine + same product twice on one date + shift is refused; another product is fine', () => {
     const a = row({ produced_qty: '1' })
-    expect(rowErrors(row({ produced_qty: '2' }), [a])).toContain('This machine already has a row for this product on this date.')
+    expect(rowErrors(row({ produced_qty: '2' }), [a])).toContain('This machine already has a row for this product on this date and shift.')
     expect(rowErrors(row({ product_id: 'p2', produced_qty: '2' }), [a])).toEqual([])
     expect(rowErrors({ ...emptyRow(M2, 'p1'), produced_qty: '2' }, [a])).toEqual([])
   })
@@ -119,8 +119,8 @@ describe('warnings (non-blocking)', () => {
 
 describe('payload, summary, missing, grid', () => {
   it('types numbers, blanks -> null / 0', () => {
-    expect(toPayload(row({ produced_qty: '100', remarks: '  ok ' }), '2026-12-02')).toEqual({
-      entry_date: '2026-12-02', machine_id: 'm1', product_id: 'p1', operator_id: null, shift_hours: 8, lunch_min: 0,
+    expect(toPayload(row({ produced_qty: '100', remarks: '  ok ' }), '2026-12-02', 's1')).toEqual({
+      entry_date: '2026-12-02', shift_id: 's1', machine_id: 'm1', product_id: 'p1', operator_id: null, shift_hours: 8, lunch_min: 0,
       produced_qty: 100, rejected_qty: 0, rejection_reason_id: null, downtime_min: 0, downtime_reason_id: null, remarks: 'ok',
     })
   })
@@ -139,7 +139,30 @@ describe('payload, summary, missing, grid', () => {
     const grid = buildGrid([M1, M2, OFF], logs)
     expect(grid.map((r) => [r.machine_id, r.product_id, r.id])).toEqual([['m1', 'p1', 'l1'], ['m1', 'p5', 'l2'], ['m2', 'p2', null]])
   })
+  it('grid: new rows take the shift regular hours', () => {
+    expect(buildGrid([M1], [], '10.5')[0].shift_hours).toBe('10.5')
+    expect(emptyRow(M1, 'p1', '12').shift_hours).toBe('12')
+  })
   it('yesterday in local time', () => {
     expect(yesterdayISO(new Date(2026, 0, 1, 10))).toBe('2025-12-31')
+  })
+})
+
+describe('shifts', () => {
+  const DAY = { id: 's1', name: 'Day', start_time: '08:00:00', regular_hours: 8 }
+  const NIGHT = { id: 's2', name: 'Night', start_time: '20:00:00', regular_hours: 7.5 }
+  const EARLY = { id: 's0', name: 'Early', start_time: '06:00:00', regular_hours: 8, is_active: false }
+  it('active shifts in start-time order', () => {
+    expect(activeShifts([NIGHT, EARLY, DAY]).map((s) => s.id)).toEqual(['s1', 's2'])
+  })
+  it('default = Day, else first active, else null', () => {
+    expect(defaultShift([NIGHT, DAY]).id).toBe('s1')
+    expect(defaultShift([NIGHT, EARLY]).id).toBe('s2')
+    expect(defaultShift([EARLY])).toBeNull()
+  })
+  it('shift hours default from regular hours, 8 when unknown', () => {
+    expect(shiftHoursFor(NIGHT)).toBe('7.5')
+    expect(shiftHoursFor(undefined)).toBe('8')
+    expect(shiftHoursFor({ regular_hours: null })).toBe('8')
   })
 })
