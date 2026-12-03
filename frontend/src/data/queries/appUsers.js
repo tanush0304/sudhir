@@ -27,3 +27,25 @@ export async function listAppUsers() {
   if (error) throw error
   return data
 }
+
+/** Admin only (RLS): change role / is_active / access_until. Rows are never
+ * created or deleted from the app. */
+export async function updateAppUser(id, { role, is_active, access_until }) {
+  const { data, error } = await supabase
+    .from(TABLE)
+    .update({ role, is_active, access_until })
+    .eq('id', id)
+    .select(COLUMNS)
+    .single()
+  if (error) throw error
+  return data
+}
+
+// The Users form edits is_active through a Yes/No <select>, which works in
+// the strings "true" / "false"; `status` is the list pill.
+const forForm = (row) => ({ ...row, is_active: String(row.is_active), access_until: row.access_until ?? '', status: hasAppAccess(row) ? 'Active' : 'Inactive' })
+
+export const appUsersApi = {
+  list: async () => (await listAppUsers()).map(forForm),
+  update: async (id, payload) => forForm(await updateAppUser(id, payload)),
+}

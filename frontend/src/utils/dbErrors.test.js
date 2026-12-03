@@ -55,3 +55,17 @@ describe('friendlyDbMessage', () => {
     expect(dbErrorMessage({ message: 'PRD-012 has started (1 row(s) in "production logs") and cannot be cancelled' })).toMatch(/^PRD-012 can't be cancelled/)
   })
 })
+
+describe('unique violations (23505) name the field and value', () => {
+  it.each([
+    ['Key (part_no)=(PART-001) already exists.', 'Part No PART-001 already exists.'],
+    ['Key (code)=(CUST-A) already exists.', 'Code CUST-A already exists.'],
+    ['Key (reason_type, reason)=(REJECTION, Damage) already exists.', 'Reason Damage already exists.'],
+    ['Key (product_id, step_no)=(9f1c, 2) already exists.', 'Step No 2 already exists.'],
+  ])('%s', (details, expected) => {
+    expect(dbErrorMessage({ code: '23505', message: 'duplicate key value violates unique constraint "x"', details })).toBe(expected)
+  })
+  it('falls back to the generic text when details are missing', () => {
+    expect(dbErrorMessage({ code: '23505', message: 'duplicate key value violates unique constraint "x"' })).toMatch(/already exists/)
+  })
+})

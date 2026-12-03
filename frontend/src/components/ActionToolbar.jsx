@@ -21,6 +21,8 @@ export default function ActionToolbar({
   showEditDelete = true,
   // Edit without Delete (Stores: supervisors may edit, nobody deletes).
   showDelete = showEditDelete,
+  showNew = true,
+  deleteLabel = 'Delete',
   saving = false,
   saveLabel = 'Save',
   onNew,
@@ -71,9 +73,11 @@ export default function ActionToolbar({
     >
       {showCrudButtons && (
         <>
-          <button type="button" className={BTN_GREEN} onClick={onNew}>
-            <Plus size={16} /> New
-          </button>
+          {showNew && (
+            <button type="button" className={BTN_GREEN} onClick={onNew}>
+              <Plus size={16} /> New
+            </button>
+          )}
           <button type="button" className={BTN_BLUE} onClick={onSave} disabled={!canSave || saving}>
             <Save size={16} /> {saving ? 'Saving...' : saveLabel}
           </button>
@@ -89,7 +93,7 @@ export default function ActionToolbar({
           )}
           {showDelete && (
             <button type="button" className={BTN_GREY} onClick={onDelete} disabled={!canDelete}>
-              <Trash2 size={16} /> Delete
+              {deleteLabel === 'Delete' ? <Trash2 size={16} /> : <Ban size={16} />} {deleteLabel}
             </button>
           )}
           <button type="button" className={BTN_GREY} onClick={onClear}>

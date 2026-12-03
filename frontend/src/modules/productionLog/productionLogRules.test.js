@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest'
+import { capacity, runMinutes, emptyRow, isRowEmpty, rowErrors, rowWarnings, checkGrid, toPayload, daySummary, missingMachines, buildGrid, yesterdayISO } from './productionLogRules'
+
+const M1 = { id: 'm1', code: 'CNC-03', default_product_id: 'p1', is_active: true }
+const M2 = { id: 'm2', code: 'CNC-06', default_product_id: 'p2', is_active: true }
+const OFF = { id: 'm3', code: 'OLD-01', default_product_id: null, is_active: false }
+const row = (over = {}) => ({ ...emptyRow(M1), ...over })
+
+describe('capacity', () => {
+  it('= ((shift*60 - lunch - downtime) * 60) / cycle time, rounded down', () => {
+    // (8*60 - 30 - 0) * 60 / 45 = 600
+    expect(capacity(row({ lunch_min: '30' }), 45)).toBe(600)
+    // (10*60 - 30 - 60) * 60 / 133 = 230.07 -> 230
+    expect(capacity(row({ shift_hours: '10', lunch_min: '30', downtime_min: '60' }), 133)).toBe(230)
+  })
+  it('is null without a cycle time and never negative', () => {
+    expect(capacity(row(), null)).toBeNull()
+    expect(capacity(row(), 0)).toBeNull()
+    expect(capacity(row({ downtime_min: '600' }), 45)).toBe(0)
+  })
+  it('run minutes subtract lunch and downtime', () => {
+    expect(runMinutes(row({ shift_hours: '8.5', lunch_min: '30', downtime_min: '15' }))).toBe(465)
+  })
+})
+
+describe('empty rows', () => {
+  it('a fresh row (machine, default product, 8 hrs) is empty', () => {
+    expect(isRowEmpty(row())).toBe(true)
+  })
+  it('zeros alone still count as empty', () => {
+    expect(isRowEmpty(row({ produced_qty: '0', downtime_min: '0' }))).toBe(true)
+  })
+  it('any typed value makes it filled', () => {
+    expect(isRowEmpty(row({ produced_qty: '10' }))).toBe(false)
+    expect(isRowEmpty(row({ remarks: 'power cut' }))).toBe(false)
+    expect(isRowEmpty(row({ operator_id: 'e1' }))).toBe(false)
+  })
+  it('a saved row is never empty (it is re-saved)', () => {
+    expect(isRowEmpty(row({ id: 'x' }))).toBe(false)
+  })
+  it('checkGrid and the summary skip empty rows', () => {
+    const rows = [row(), row({ produced_qty: '100' }), { ...emptyRow(M2) }]
+    const checked = checkGrid(rows, new Map([[M1.id, M1], [M2.id, M2]]), new Map())
+    expect(checked).toHaveLength(1)
+    expect(daySummary(rows).produced).toBe(100)
+  })
+})
+
+describe('validation (blocking)', () => {
+  it('produced = 0 with downtime > 0 and a reason is valid (breakdown day)', () => {
+    expect(rowErrors(row({ produced_qty: '0', downtime_min: '480', downtime_reason_id: 'r1' }))).toEqual([])
+  })
+  it('rejection reason only when rejected > 0', () => {
+    expect(rowErrors(row({ produced_qty: '100', rejected_qty: '5' }))).toContain('Rejection reason is required when rejected > 0.')
+    expect(rowErrors(row({ produced_qty: '100', rejected_qty: '0' }))).toEqual([])
+  })
+  it('downtime reason only when downtime > 0', () => {
+    expect(rowErrors(row({ downtime_min: '30' }))).toContain('Downtime reason is required when downtime > 0.')
+  })
+  it('product required; shift hours 0-24 with one decimal; whole non-negative numbers', () => {
+    expect(rowErrors(row({ product_id: '', produced_qty: '1' }))).toContain('Product is required.')
+    expect(rowErrors(row({ shift_hours: '25' }))).toContain('Shift hours must be between 0 and 24.')
+    expect(rowErrors(row({ shift_hours: '8.25' }))).toContain('Shift hours can have at most one decimal (e.g. 8.5).')
+    expect(rowErrors(row({ produced_qty: '-1' }))).toContain('Produced must be a whole number, 0 or more.')
+    expect(rowErrors(row({ produced_qty: '1.5' }))).toContain('Produced must be a whole number, 0 or more.')
+  })
+  it('same machine + same product twice on one date is refused; another product is fine', () => {
+    const a = row({ produced_qty: '1' })
+    expect(rowErrors(row({ produced_qty: '2' }), [a])).toContain('This machine already has a row for this product on this date.')
+    expect(rowErrors(row({ product_id: 'p2', produced_qty: '2' }), [a])).toEqual([])
+    expect(rowErrors({ ...emptyRow(M2, 'p1'), produced_qty: '2' }, [a])).toEqual([])
+  })
+})
+
+describe('warnings (non-blocking)', () => {
+  const product = { cycle_time_sec: 45 }
+  it('none for a normal row', () => {
+    expect(rowWarnings(row({ produced_qty: '500', lunch_min: '30' }), M1, product)).toEqual([])
+  })
+  it('product differs from the machine default', () => {
+    expect(rowWarnings(row({ product_id: 'p9' }), M1, null)).toContain("Product differs from the machine's default product.")
+  })
+  it('rejected > produced', () => {
+    expect(rowWarnings(row({ produced_qty: '5', rejected_qty: '6' }), M1, null)).toContain('Rejected is more than produced.')
+  })
+  it('produced > capacity, only with a cycle time', () => {
+    expect(rowWarnings(row({ produced_qty: '601', lunch_min: '30' }), M1, product)).toContain('Produced is more than capacity (600).')
+    expect(rowWarnings(row({ produced_qty: '601', lunch_min: '30' }), M1, {})).toEqual([])
+  })
+  it('downtime + lunch > shift minutes', () => {
+    expect(rowWarnings(row({ lunch_min: '30', downtime_min: '460' }), M1, null)).toContain('Downtime + lunch is more than the shift minutes.')
+  })
+})
+
+describe('payload, summary, missing, grid', () => {
+  it('types numbers, blanks -> null / 0', () => {
+    expect(toPayload(row({ produced_qty: '100', remarks: '  ok ' }), '2026-12-02')).toEqual({
+      entry_date: '2026-12-02', machine_id: 'm1', product_id: 'p1', operator_id: null, shift_hours: 8, lunch_min: 0,
+      produced_qty: 100, rejected_qty: 0, rejection_reason_id: null, downtime_min: 0, downtime_reason_id: null, remarks: 'ok',
+    })
+  })
+  it('PPM = rejected / produced * 1,000,000; null when nothing produced', () => {
+    expect(daySummary([row({ produced_qty: '2000', rejected_qty: '3', downtime_min: '20' })])).toEqual({ produced: 2000, rejected: 3, downtime: 20, ppm: 1500 })
+    expect(daySummary([row({ downtime_min: '480' })]).ppm).toBeNull()
+  })
+  it('missing = active machines without a filled row', () => {
+    expect(missingMachines([M1, M2, OFF], [row({ produced_qty: '1' }), emptyRow(M2)]).map((m) => m.code)).toEqual(['CNC-06'])
+  })
+  it('grid: saved rows for a machine, else one empty row per active machine', () => {
+    const logs = [
+      { id: 'l1', machine_id: 'm1', product_id: 'p1', shift_hours: 8, produced_qty: 10 },
+      { id: 'l2', machine_id: 'm1', product_id: 'p5', shift_hours: 8, produced_qty: 4 },
+    ]
+    const grid = buildGrid([M1, M2, OFF], logs)
+    expect(grid.map((r) => [r.machine_id, r.product_id, r.id])).toEqual([['m1', 'p1', 'l1'], ['m1', 'p5', 'l2'], ['m2', 'p2', null]])
+  })
+  it('yesterday in local time', () => {
+    expect(yesterdayISO(new Date(2026, 0, 1, 10))).toBe('2025-12-31')
+  })
+})

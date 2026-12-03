@@ -1,0 +1,323 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Plus, Save, AlertTriangle } from 'lucide-react'
+import PageHeader from '../../components/PageHeader'
+import SearchableSelect from '../../components/SearchableSelect'
+import Banner from '../../components/Banner'
+import ConfirmDialog from '../../components/ConfirmDialog'
+import { machinesApi } from '../../data/queries/machines'
+import { productsApi } from '../../data/queries/products'
+import { employeesApi } from '../../data/queries/employees'
+import { reasonsApi } from '../../data/queries/reasons'
+import { listLogsForDate, insertLog, updateLog } from '../../data/queries/productionLogs'
+import { getCurrentUserId } from '../../data/queries/currentUser'
+import { dbErrorMessage } from '../../utils/dbErrors'
+import { canWrite as canWriteModule } from '../../utils/constants'
+import { todayISO } from '../../utils/dates'
+import { toOptions } from '../../utils/masterOptions'
+import { buildGrid, emptyRow, isRowEmpty, checkGrid, toPayload, rowFromLog, daySummary, missingMachines, yesterdayISO } from './productionLogRules'
+
+const CELL = 'w-full min-w-0 rounded border border-slate-300 px-1.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-brandblue/30 disabled:bg-slate-50 disabled:text-slate-600'
+const NUM = `${CELL} text-right`
+const fmt = (n) => (n === null || n === undefined ? '—' : n.toLocaleString('en-IN'))
+
+export default function ProductionLogScreen({ role }) {
+  const canWrite = canWriteModule('production-log', role)
+  const [date, setDate] = useState(yesterdayISO)
+  const [masters, setMasters] = useState(null) // { machines, products, employees, reasons }
+  const [rows, setRows] = useState([])
+  const [dirty, setDirty] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [status, setStatus] = useState({}) // row key -> { errors, warnings, saveError }
+  const [banner, setBanner] = useState(null) // { tone, message }
+  const [confirm, setConfirm] = useState(null) // checked rows waiting for warning confirmation
+  const [saving, setSaving] = useState(false)
+
+  // Masters once; logs per date.
+  useEffect(() => {
+    Promise.all([machinesApi.list(), productsApi.list(), employeesApi.list(), reasonsApi.list()])
+      .then(([machines, products, employees, reasons]) => setMasters({ machines, products, employees, reasons }))
+      .catch((e) => setLoadError(dbErrorMessage(e, 'Could not load masters.')))
+  }, [])
+
+  const loadDate = useCallback(async (d, machines) => {
+    setLoading(true)
+    setLoadError(null)
+    setStatus({})
+    setBanner(null)
+    try {
+      setRows(buildGrid(machines, await listLogsForDate(d)))
+      setDirty(false)
+    } catch (e) {
+      setLoadError(dbErrorMessage(e, 'Could not load entries.'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (masters) loadDate(date, masters.machines)
+  }, [date, masters, loadDate])
+
+  const lookups = useMemo(() => {
+    if (!masters) return null
+    const active = (list) => list.filter((r) => r.is_active !== false)
+    return {
+      machinesById: new Map(masters.machines.map((m) => [m.id, m])),
+      productsById: new Map(masters.products.map((p) => [p.id, p])),
+      productOptions: toOptions(masters.products, 'part_no'),
+      operatorOptions: toOptions(masters.employees, 'code'),
+      rejectionOptions: active(masters.reasons).filter((r) => r.reason_type === 'REJECTION').map((r) => ({ value: r.id, label: r.reason })),
+      downtimeOptions: active(masters.reasons).filter((r) => r.reason_type === 'DOWNTIME').map((r) => ({ value: r.id, label: r.reason })),
+    }
+  }, [masters])
+
+  function changeDate(next) {
+    if (!next || next === date) return
+    if (dirty && !window.confirm('You have unsaved changes for this date. Discard them?')) return
+    setDate(next)
+  }
+
+  function edit(key, field, value) {
+    setRows((rs) => rs.map((r) => (r.key === key ? { ...r, [field]: value } : r)))
+    setStatus((s) => (s[key] ? { ...s, [key]: undefined } : s))
+    setDirty(true)
+  }
+
+  function addProduct(row) {
+    const machine = lookups.machinesById.get(row.machine_id)
+    const fresh = emptyRow(machine, '')
+    setRows((rs) => {
+      const i = rs.findLastIndex((r) => r.machine_id === row.machine_id)
+      return [...rs.slice(0, i + 1), fresh, ...rs.slice(i + 1)]
+    })
+    setDirty(true)
+  }
+
+  function removeNewRow(key) {
+    setRows((rs) => rs.filter((r) => r.key !== key))
+  }
+
+  function handleSaveAll() {
+    setBanner(null)
+    const checked = checkGrid(rows, lookups.machinesById, lookups.productsById)
+    const nextStatus = Object.fromEntries(checked.map((c) => [c.row.key, { errors: c.errors, warnings: c.warnings }]))
+    setStatus(nextStatus)
+    if (checked.length === 0) {
+      setBanner({ tone: 'error', message: 'Nothing to save: every row is empty.' })
+      return
+    }
+    const bad = checked.filter((c) => c.errors.length)
+    if (bad.length) {
+      setBanner({ tone: 'error', message: `${bad.length} row(s) have errors -- fix the rows marked in red, then Save all again.` })
+      return
+    }
+    if (checked.some((c) => c.warnings.length)) setConfirm(checked.filter((c) => c.warnings.length))
+    else return saveRows(checked)
+  }
+
+  async function saveRows(checked) {
+    setSaving(true)
+    const userId = await getCurrentUserId().catch(() => null)
+    const failures = {}
+    const savedByKey = {}
+    // One request per row so each failure can be shown on its own row.
+    for (const { row } of checked) {
+      try {
+        const payload = toPayload(row, date)
+        savedByKey[row.key] = row.id ? await updateLog(row.id, payload) : await insertLog(payload, userId)
+      } catch (e) {
+        failures[row.key] = dbErrorMessage(e)
+      }
+    }
+    setRows((rs) => rs.map((r) => (savedByKey[r.key] ? { ...rowFromLog(savedByKey[r.key]), key: r.key } : r)))
+    setStatus((s) => {
+      const next = { ...s }
+      for (const key of Object.keys(savedByKey)) next[key] = undefined
+      for (const [key, message] of Object.entries(failures)) next[key] = { ...(s[key] ?? {}), saveError: message }
+      return next
+    })
+    const failed = Object.keys(failures).length
+    const ok = Object.keys(savedByKey).length
+    setBanner(failed ? { tone: 'error', message: `${ok} row(s) saved, ${failed} failed -- see the rows marked in red.` } : { tone: 'success', message: `${ok} row(s) saved for ${date}.` })
+    setDirty(failed > 0)
+    setSaving(false)
+  }
+
+  const summary = useMemo(() => daySummary(rows), [rows])
+  const missing = useMemo(() => (masters ? missingMachines(masters.machines, rows) : []), [masters, rows])
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <PageHeader title="Production Log" subtitle={canWrite ? 'Daily machine-wise entry' : 'Read-only access'} />
+      <ConfirmDialog
+        open={Boolean(confirm)}
+        tone="notice"
+        title="Please check these entries"
+        confirmLabel="Save anyway"
+        cancelLabel="Go back"
+        body={
+          <span className="block max-h-64 space-y-1.5 overflow-y-auto">
+            {confirm?.map(({ row, warnings }) => (
+              <span key={row.key} className="block">
+                <strong>{machineLabel(lookups, row)}</strong>
+                {warnings.map((w) => (
+                  <span key={w} className="block">• {w}</span>
+                ))}
+              </span>
+            ))}
+          </span>
+        }
+        onConfirm={() => saveRows(checkGrid(rows, lookups.machinesById, lookups.productsById))}
+        onClose={() => setConfirm(null)}
+      />
+
+      <div className="flex flex-wrap items-center gap-3 border-b border-[#D5E3F4] bg-white px-4 py-2">
+        <label className="flex items-center gap-2 text-sm text-slate-700">
+          Date
+          <input type="date" aria-label="Entry date" className="rounded border border-slate-300 px-2 py-1 text-sm" value={date} max={todayISO()} onChange={(e) => changeDate(e.target.value)} />
+        </label>
+        {canWrite && (
+          <button type="button" onClick={handleSaveAll} disabled={saving || loading || !lookups} className="ml-auto inline-flex h-9 items-center gap-2 rounded-lg bg-brandblue px-4 text-[13.5px] font-medium text-white shadow-sm hover:bg-brandnavy disabled:opacity-60">
+            <Save size={16} /> {saving ? 'Saving...' : 'Save all'}
+          </button>
+        )}
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-page p-3">
+        <Banner tone="error" message={loadError} />
+        {banner && <Banner tone={banner.tone} message={banner.message} onClose={() => setBanner(null)} />}
+
+        {loading || !lookups ? (
+          !loadError && <p className="text-sm text-slate-500">Loading...</p>
+        ) : rows.length === 0 ? (
+          <p className="text-sm text-slate-500">No active machines. Add machines in Masters → Machines.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+            <table className="w-full min-w-[1250px] table-fixed text-xs">
+              <colgroup>
+                <col className="w-[110px]" /><col className="w-[190px]" /><col className="w-[150px]" /><col className="w-[64px]" /><col className="w-[64px]" />
+                <col className="w-[80px]" /><col className="w-[72px]" /><col className="w-[140px]" /><col className="w-[72px]" /><col className="w-[140px]" /><col /><col className="w-[96px]" />
+              </colgroup>
+              <thead className="bg-brandsky text-left text-brandnavy">
+                <tr>
+                  {['Machine', 'Product', 'Operator', 'Shift hrs', 'Lunch min', 'Produced', 'Rejected', 'Rejection reason', 'Downtime min', 'Downtime reason', 'Remarks', ''].map((h) => (
+                    <th key={h} className="px-1.5 py-2 font-semibold">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => {
+                  const machine = lookups.machinesById.get(row.machine_id)
+                  const firstOfMachine = i === 0 || rows[i - 1].machine_id !== row.machine_id
+                  const st = status[row.key]
+                  const problems = [...(st?.errors ?? []), ...(st?.saveError ? [st.saveError] : [])]
+                  const ro = !canWrite
+                  return (
+                    <RowGroup key={row.key} problems={problems} warnings={st?.warnings ?? []}>
+                      <tr className={`${firstOfMachine ? 'border-t border-slate-200' : ''} ${problems.length ? 'bg-red-50' : isRowEmpty(row) ? '' : 'bg-white'}`}>
+                        <td className="px-1.5 py-1 font-medium text-slate-800">
+                          {firstOfMachine ? machine?.code ?? '?' : <span className="pl-3 text-slate-400">↳ changeover</span>}
+                          {machine?.is_active === false && firstOfMachine && <span className="block text-[10px] text-slate-500">(inactive)</span>}
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <SearchableSelect aria-label="Product" options={lookups.productOptions} value={row.product_id} disabled={ro} onChange={(e) => edit(row.key, 'product_id', e.target.value)} />
+                        </td>
+                        <td className="px-1.5 py-1">
+                          <SearchableSelect aria-label="Operator" options={lookups.operatorOptions} value={row.operator_id} disabled={ro} onChange={(e) => edit(row.key, 'operator_id', e.target.value)} />
+                        </td>
+                        <td className="px-1.5 py-1"><input aria-label="Shift hours" type="number" step="0.5" min="0" max="24" className={NUM} value={row.shift_hours} disabled={ro} onChange={(e) => edit(row.key, 'shift_hours', e.target.value)} /></td>
+                        <td className="px-1.5 py-1"><input aria-label="Lunch min" type="number" min="0" className={NUM} value={row.lunch_min} disabled={ro} onChange={(e) => edit(row.key, 'lunch_min', e.target.value)} /></td>
+                        <td className="px-1.5 py-1"><input aria-label="Produced" type="number" min="0" className={NUM} value={row.produced_qty} disabled={ro} onChange={(e) => edit(row.key, 'produced_qty', e.target.value)} /></td>
+                        <td className="px-1.5 py-1"><input aria-label="Rejected" type="number" min="0" className={NUM} value={row.rejected_qty} disabled={ro} onChange={(e) => edit(row.key, 'rejected_qty', e.target.value)} /></td>
+                        <td className="px-1.5 py-1">
+                          <SearchableSelect aria-label="Rejection reason" options={lookups.rejectionOptions} value={row.rejection_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'rejection_reason_id', e.target.value)} />
+                        </td>
+                        <td className="px-1.5 py-1"><input aria-label="Downtime min" type="number" min="0" className={NUM} value={row.downtime_min} disabled={ro} onChange={(e) => edit(row.key, 'downtime_min', e.target.value)} /></td>
+                        <td className="px-1.5 py-1">
+                          <SearchableSelect aria-label="Downtime reason" options={lookups.downtimeOptions} value={row.downtime_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'downtime_reason_id', e.target.value)} />
+                        </td>
+                        <td className="px-1.5 py-1"><input aria-label="Remarks" className={CELL} value={row.remarks} disabled={ro} onChange={(e) => edit(row.key, 'remarks', e.target.value)} /></td>
+                        <td className="px-1.5 py-1 text-right">
+                          {canWrite && firstOfMachine && (
+                            <button type="button" onClick={() => addProduct(row)} className="inline-flex items-center gap-0.5 rounded border border-slate-300 px-1.5 py-1 text-[11px] text-slate-700 hover:bg-slate-50" title="Add a second product for this machine (changeover)">
+                              <Plus size={12} /> Add product
+                            </button>
+                          )}
+                          {canWrite && !firstOfMachine && !row.id && (
+                            <button type="button" onClick={() => removeNewRow(row.key)} className="rounded px-1.5 py-1 text-[11px] text-red-700 hover:bg-red-50">Remove</button>
+                          )}
+                        </td>
+                      </tr>
+                    </RowGroup>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {lookups && !loading && (
+          <div className="grid gap-3 lg:grid-cols-[2fr_3fr]">
+            <section aria-label="Day summary" className="rounded-lg border border-slate-200 bg-white p-3">
+              <h2 className="mb-2 text-sm font-semibold text-brandnavy">Day summary — {date}</h2>
+              <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+                <Stat label="Produced" value={fmt(summary.produced)} />
+                <Stat label="Rejected" value={fmt(summary.rejected)} />
+                <Stat label="Internal PPM" value={fmt(summary.ppm)} />
+                <Stat label="Downtime (min)" value={fmt(summary.downtime)} />
+              </dl>
+            </section>
+            <section aria-label="Missing entries" className="rounded-lg border border-slate-200 bg-white p-3">
+              <h2 className="mb-2 text-sm font-semibold text-brandnavy">Missing entries</h2>
+              {missing.length === 0 ? (
+                <p className="text-sm text-green-700">Every active machine has an entry.</p>
+              ) : (
+                <p className="text-sm text-amber-800">
+                  <AlertTriangle size={14} className="mr-1 inline" />
+                  {missing.length} machine(s) with no entry: {missing.map((m) => m.code).join(', ')}
+                </p>
+              )}
+            </section>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function machineLabel(lookups, row) {
+  const m = lookups?.machinesById.get(row.machine_id)
+  const p = lookups?.productsById.get(row.product_id)
+  return [m?.code, p?.part_no].filter(Boolean).join(' / ')
+}
+
+// A grid row plus, under it, its errors (red) and warnings (amber).
+function RowGroup({ children, problems, warnings }) {
+  return (
+    <>
+      {children}
+      {(problems.length > 0 || warnings.length > 0) && (
+        <tr>
+          <td colSpan={12} className="px-2 pb-1.5 text-[11px]">
+            {problems.map((p) => (
+              <span key={p} role="alert" className="mr-3 inline-block text-red-700">✕ {p}</span>
+            ))}
+            {problems.length === 0 && warnings.map((w) => (
+              <span key={w} className="mr-3 inline-block text-amber-700">⚠ {w}</span>
+            ))}
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+function Stat({ label, value }) {
+  return (
+    <div className="rounded bg-slate-50 px-2 py-1.5">
+      <dt className="text-[11px] text-slate-500">{label}</dt>
+      <dd className="text-base font-semibold text-slate-800">{value}</dd>
+    </div>
+  )
+}

@@ -6,7 +6,21 @@ export const ROLES = ['admin', 'data_entry', 'stores', 'quality', 'accounts', 'o
 // every page; anyone not in `writeRoles` sees it read-only.
 export const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', writeRoles: [] },
-  { key: 'masters', label: 'Masters', writeRoles: ['admin'] },
+  {
+    key: 'masters',
+    label: 'Masters',
+    writeRoles: ['admin'],
+    subItems: [
+      { key: 'customers', label: 'Customers', description: 'Customer codes, names and GST details.' },
+      { key: 'vendors', label: 'Vendors', description: 'Job-work vendors and their processes.' },
+      { key: 'products', label: 'Products', description: 'Parts, cycle time, lot size and job-work steps.' },
+      { key: 'machines', label: 'Machines', description: 'Machines and their default product.' },
+      { key: 'reasons', label: 'Reasons', description: 'Rejection and downtime reasons.' },
+      { key: 'employees', label: 'Employees', description: 'Operators (names only, no login).' },
+      // Admin only: role / active / access-until of signed-up users.
+      { key: 'users', label: 'Users', description: 'Roles and access for app users.', roles: ['admin'] },
+    ],
+  },
   { key: 'production-log', label: 'Production Log', writeRoles: ['admin', 'data_entry', 'operator'] },
   { key: 'job-work', label: 'Job Work', writeRoles: ['admin', 'stores'] },
   { key: 'final-inspection', label: 'Final Inspection', writeRoles: ['admin', 'quality'] },

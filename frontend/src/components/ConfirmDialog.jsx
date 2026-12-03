@@ -66,7 +66,7 @@ export default function ConfirmDialog({ open, recordType, label, onConfirm, onCl
         <p className={`mb-3 rounded border px-3 py-2 text-sm ${confirmTone ? 'border-green-200 bg-green-50 text-green-800' : noticeTone ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-red-200 bg-red-50 text-red-800'}`}>
           {body ?? (
             <>
-              <strong>{label}</strong> will be permanently deleted. This can't be undone.
+              <strong>{label}</strong> will be permanently deleted. This can&apos;t be undone.
             </>
           )}
         </p>

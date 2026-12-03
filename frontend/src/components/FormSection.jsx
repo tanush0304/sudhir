@@ -13,7 +13,7 @@ import { useFieldErrorContext } from './FieldError'
 // screen with only one section) just gets badge "1". Badge color is fixed
 // (brandblue) for every section -- the only thing that varies section to
 // section is the subtitle text and the icon.
-export default function FormSection({ icon: Icon, title, subtitle, columns, children }) {
+export default function FormSection({ icon: Icon, title, subtitle, columns: _columns, children }) {
   const match = /^(\d+)\.\s*(.*)$/.exec(title)
   const number = match ? match[1] : '1'
   const displayTitle = match ? match[2] : title

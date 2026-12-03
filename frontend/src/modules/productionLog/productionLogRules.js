@@ -1,0 +1,189 @@
+// Pure rules for the Production Log grid ("production logs", sql/001_init.sql).
+// One grid row = one (entry_date, machine_id, product_id) record.
+
+// Fields a person types in. machine_id / product_id / shift_hours are
+// pre-filled, so they don't make a row "filled" on their own.
+const ENTRY_FIELDS = ['operator_id', 'lunch_min', 'produced_qty', 'rejected_qty', 'rejection_reason_id', 'downtime_min', 'downtime_reason_id', 'remarks']
+
+let nextKey = 0
+const newKey = () => `row-${++nextKey}`
+
+const blank = (v) => v === null || v === undefined || String(v).trim() === ''
+const num = (v) => (blank(v) ? 0 : Number(v))
+
+/** A fresh grid row for a machine, product pre-filled from its default. */
+export function emptyRow(machine, productId = machine.default_product_id ?? '') {
+  return {
+    key: newKey(),
+    id: null,
+    machine_id: machine.id,
+    product_id: productId ?? '',
+    operator_id: '',
+    shift_hours: '8',
+    lunch_min: '',
+    produced_qty: '',
+    rejected_qty: '',
+    rejection_reason_id: '',
+    downtime_min: '',
+    downtime_reason_id: '',
+    remarks: '',
+  }
+}
+
+/** A grid row from a saved "production logs" record (numbers as strings for inputs). */
+export function rowFromLog(log) {
+  const s = (v) => (v === null || v === undefined ? '' : String(v))
+  return {
+    key: newKey(),
+    id: log.id,
+    machine_id: log.machine_id,
+    product_id: s(log.product_id),
+    operator_id: s(log.operator_id),
+    shift_hours: s(log.shift_hours),
+    lunch_min: s(log.lunch_min),
+    produced_qty: s(log.produced_qty),
+    rejected_qty: s(log.rejected_qty),
+    rejection_reason_id: s(log.rejection_reason_id),
+    downtime_min: s(log.downtime_min),
+    downtime_reason_id: s(log.downtime_reason_id),
+    remarks: s(log.remarks),
+  }
+}
+
+/** Grid for a date: saved rows first (grouped by machine, machine order),
+ * then one empty row for every active machine that has none. Saved rows for
+ * machines no longer active are still shown, so nothing saved is hidden. */
+export function buildGrid(machines, logs) {
+  const rows = []
+  const byMachine = new Map()
+  for (const log of logs) {
+    if (!byMachine.has(log.machine_id)) byMachine.set(log.machine_id, [])
+    byMachine.get(log.machine_id).push(rowFromLog(log))
+  }
+  for (const m of machines) {
+    const saved = byMachine.get(m.id)
+    if (saved) rows.push(...saved)
+    else if (m.is_active !== false) rows.push(emptyRow(m))
+    byMachine.delete(m.id)
+  }
+  for (const saved of byMachine.values()) rows.push(...saved)
+  return rows
+}
+
+/** True when nobody has typed anything in a new row -- it is skipped on save.
+ * Saved rows (with an id) are never "empty": they are always re-saved. */
+export function isRowEmpty(row) {
+  if (row.id) return false
+  return ENTRY_FIELDS.every((k) => blank(row[k]) || (k.endsWith('_qty') || k.endsWith('_min') ? num(row[k]) === 0 : false))
+}
+
+/** Planned run minutes: shift minutes minus lunch and downtime. */
+export function runMinutes(row) {
+  return num(row.shift_hours) * 60 - num(row.lunch_min) - num(row.downtime_min)
+}
+
+/** Max pieces in the run time at the product's cycle time; null when the
+ * product has no cycle time. Never negative. */
+export function capacity(row, cycleTimeSec) {
+  const ct = Number(cycleTimeSec)
+  if (!cycleTimeSec || !Number.isFinite(ct) || ct <= 0) return null
+  return Math.max(0, Math.floor((runMinutes(row) * 60) / ct))
+}
+
+function wholeNumberError(value, label) {
+  if (blank(value)) return null
+  const n = Number(value)
+  if (!Number.isInteger(n) || n < 0) return `${label} must be a whole number, 0 or more.`
+  if (n > 2147483647) return `${label} is too large.`
+  return null
+}
+
+/**
+ * Blocking problems for one filled row (messages), checked before save.
+ * `others` = the other filled rows of the same date (duplicate check).
+ */
+export function rowErrors(row, others = []) {
+  const errors = []
+  if (blank(row.product_id)) errors.push('Product is required.')
+  const sh = Number(row.shift_hours)
+  if (blank(row.shift_hours) || !Number.isFinite(sh) || sh < 0 || sh > 24) errors.push('Shift hours must be between 0 and 24.')
+  else if (Math.round(sh * 10) !== sh * 10) errors.push('Shift hours can have at most one decimal (e.g. 8.5).')
+  for (const [k, label] of [['lunch_min', 'Lunch (min)'], ['produced_qty', 'Produced'], ['rejected_qty', 'Rejected'], ['downtime_min', 'Downtime (min)']]) {
+    const e = wholeNumberError(row[k], label)
+    if (e) errors.push(e)
+  }
+  if (num(row.rejected_qty) > 0 && blank(row.rejection_reason_id)) errors.push('Rejection reason is required when rejected > 0.')
+  if (num(row.downtime_min) > 0 && blank(row.downtime_reason_id)) errors.push('Downtime reason is required when downtime > 0.')
+  if (!blank(row.product_id) && others.some((o) => o.machine_id === row.machine_id && o.product_id === row.product_id)) {
+    errors.push('This machine already has a row for this product on this date.')
+  }
+  return errors
+}
+
+/**
+ * Non-blocking warnings for one filled row (user confirms to continue).
+ * machine: { default_product_id }, product: { cycle_time_sec } | undefined.
+ */
+export function rowWarnings(row, machine, product) {
+  const warnings = []
+  if (machine?.default_product_id && row.product_id && row.product_id !== machine.default_product_id) {
+    warnings.push("Product differs from the machine's default product.")
+  }
+  if (num(row.rejected_qty) > num(row.produced_qty)) warnings.push('Rejected is more than produced.')
+  const cap = capacity(row, product?.cycle_time_sec)
+  if (cap !== null && num(row.produced_qty) > cap) warnings.push(`Produced is more than capacity (${cap}).`)
+  if (num(row.downtime_min) + num(row.lunch_min) > num(row.shift_hours) * 60) warnings.push('Downtime + lunch is more than the shift minutes.')
+  return warnings
+}
+
+/** DB payload for a filled row (blank optional values -> null, numbers typed). */
+export function toPayload(row, entryDate) {
+  const orNull = (v) => (blank(v) ? null : v)
+  return {
+    entry_date: entryDate,
+    machine_id: row.machine_id,
+    product_id: row.product_id,
+    operator_id: orNull(row.operator_id),
+    shift_hours: Number(row.shift_hours),
+    lunch_min: num(row.lunch_min),
+    produced_qty: num(row.produced_qty),
+    rejected_qty: num(row.rejected_qty),
+    rejection_reason_id: orNull(row.rejection_reason_id),
+    downtime_min: num(row.downtime_min),
+    downtime_reason_id: orNull(row.downtime_reason_id),
+    remarks: orNull(typeof row.remarks === 'string' ? row.remarks.trim() : row.remarks),
+  }
+}
+
+/** Splits the grid into rows to save (filled) and checks them all.
+ * Returns [{ row, errors, warnings }] for filled rows only. */
+export function checkGrid(rows, machinesById, productsById) {
+  const filled = rows.filter((r) => !isRowEmpty(r))
+  return filled.map((row) => ({
+    row,
+    errors: rowErrors(row, filled.filter((o) => o !== row)),
+    warnings: rowWarnings(row, machinesById.get(row.machine_id), productsById.get(row.product_id)),
+  }))
+}
+
+/** Day totals over filled rows. PPM = rejected / produced * 1,000,000 (null when nothing produced). */
+export function daySummary(rows) {
+  const filled = rows.filter((r) => !isRowEmpty(r))
+  const produced = filled.reduce((s, r) => s + num(r.produced_qty), 0)
+  const rejected = filled.reduce((s, r) => s + num(r.rejected_qty), 0)
+  const downtime = filled.reduce((s, r) => s + num(r.downtime_min), 0)
+  return { produced, rejected, downtime, ppm: produced > 0 ? Math.round((rejected / produced) * 1_000_000) : null }
+}
+
+/** Active machines with no filled row for the date. */
+export function missingMachines(machines, rows) {
+  const has = new Set(rows.filter((r) => !isRowEmpty(r)).map((r) => r.machine_id))
+  return machines.filter((m) => m.is_active !== false && !has.has(m.id))
+}
+
+/** Yesterday as YYYY-MM-DD in local time. */
+export function yesterdayISO(now = new Date()) {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  const p = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}

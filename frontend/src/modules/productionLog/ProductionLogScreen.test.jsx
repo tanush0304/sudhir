@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
+
+const q = vi.hoisted(() => ({
+  listLogsForDate: vi.fn(),
+  insertLog: vi.fn(),
+  updateLog: vi.fn(),
+}))
+vi.mock('../../data/queries/productionLogs', () => q)
+vi.mock('../../data/queries/currentUser', () => ({ getCurrentUserId: vi.fn().mockResolvedValue('user-1') }))
+vi.mock('../../data/queries/machines', () => ({ machinesApi: { list: vi.fn().mockResolvedValue([
+  { id: 'm1', code: 'CNC-03', default_product_id: 'p1', is_active: true },
+  { id: 'm2', code: 'CNC-06', default_product_id: 'p1', is_active: true },
+]) } }))
+vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud', cycle_time_sec: 45 }]) } }))
+vi.mock('../../data/queries/employees', () => ({ employeesApi: { list: vi.fn().mockResolvedValue([]) } }))
+vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'DOWNTIME', reason: 'Breakdown' }]) } }))
+
+import ProductionLogScreen from './ProductionLogScreen'
+
+beforeEach(() => {
+  q.listLogsForDate.mockResolvedValue([])
+  q.insertLog.mockImplementation(async (payload) => ({ id: `new-${payload.machine_id}`, ...payload }))
+})
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
+
+const producedInputs = () => screen.getAllByLabelText('Produced')
+
+describe('ProductionLogScreen', () => {
+  it('saves only filled rows, with entered_by on insert', async () => {
+    render(<ProductionLogScreen role="data_entry" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    fireEvent.change(producedInputs()[0], { target: { value: '400' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(1))
+    expect(q.insertLog.mock.calls[0][0]).toMatchObject({ machine_id: 'm1', product_id: 'p1', produced_qty: 400 })
+    expect(q.insertLog.mock.calls[0][1]).toBe('user-1')
+    expect(await screen.findByText(/1 row\(s\) saved/)).toBeTruthy()
+    // the other machine is listed as missing
+    expect(within(screen.getByRole('region', { name: 'Missing entries' })).getByText(/CNC-06/)).toBeTruthy()
+  })
+
+  it('blocks save and marks the row when a reason is missing', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    fireEvent.change(screen.getAllByLabelText('Downtime min')[0], { target: { value: '60' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    expect(await screen.findByText(/Downtime reason is required/)).toBeTruthy()
+    expect(q.insertLog).not.toHaveBeenCalled()
+  })
+
+  it('asks to confirm warnings before saving', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    fireEvent.change(producedInputs()[0], { target: { value: '5000' } }) // capacity at 45 s = 640
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/more than capacity \(640\)/)).toBeTruthy()
+    expect(q.insertLog).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }))
+    await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(1))
+  })
+
+  it('shows a per-row failure from the DB', async () => {
+    q.insertLog.mockRejectedValueOnce({ code: '23505', message: 'duplicate key value violates unique constraint "x"', details: 'Key (entry_date, machine_id, product_id)=(2026-12-02, m1, p1) already exists.' })
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    fireEvent.change(producedInputs()[0], { target: { value: '10' } })
+    fireEvent.change(producedInputs()[1], { target: { value: '20' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    expect(await screen.findByText(/1 row\(s\) saved, 1 failed/)).toBeTruthy()
+    expect(screen.getAllByRole('alert').some((el) => /already exists/.test(el.textContent))).toBe(true)
+  })
+
+  it('loads saved entries and updates them by id', async () => {
+    q.listLogsForDate.mockResolvedValue([{ id: 'l1', machine_id: 'm1', product_id: 'p1', shift_hours: 8, lunch_min: 30, produced_qty: 100, rejected_qty: 0, downtime_min: 0 }])
+    q.updateLog.mockImplementation(async (id, payload) => ({ id, ...payload }))
+    render(<ProductionLogScreen role="operator" />)
+    await waitFor(() => expect(producedInputs()[0].value).toBe('100'))
+    fireEvent.change(producedInputs()[0], { target: { value: '120' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    await waitFor(() => expect(q.updateLog).toHaveBeenCalledWith('l1', expect.objectContaining({ produced_qty: 120 })))
+    expect(q.insertLog).not.toHaveBeenCalled()
+  })
+
+  it('Add product adds a changeover row for the same machine', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    fireEvent.click(screen.getAllByRole('button', { name: /Add product/ })[0])
+    expect(producedInputs()).toHaveLength(3)
+    expect(screen.getByText(/changeover/)).toBeTruthy()
+  })
+
+  it('is read-only without write access', async () => {
+    render(<ProductionLogScreen role="viewer" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    expect(screen.queryByRole('button', { name: /Save all/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Add product/ })).toBeNull()
+    expect(producedInputs()[0].disabled).toBe(true)
+  })
+})

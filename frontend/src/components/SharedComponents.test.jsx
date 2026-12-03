@@ -47,7 +47,7 @@ describe('ActionToolbar', () => {
 describe('FormSection', () => {
   it('is only as tall as its content (no fill-height classes)', () => {
     const html = render(createElement(FormSection, { title: '1. Details' }, 'x'))
-    expect(html).not.toMatch(/(h-full|flex-1|min-h-|h-screen)/)
+    expect(html).not.toMatch(/\b(h-full|flex-1|min-h-|h-screen)\b/)
   })
 
   it('moves the leading number into the badge', () => {

@@ -9,6 +9,7 @@ export function dbErrorMessage(error, fallback = 'Could not save.') {
   if (error?.code === '42501' && /^permission denied/i.test(message)) {
     return PERMISSION_TEXT
   }
+  if (error?.code === '23505') return uniqueViolationMessage(error?.details) ?? friendlyDbMessage(message)
   return message ? friendlyDbMessage(message) : fallback
 }
 
@@ -49,4 +50,26 @@ export const isQtyLimitError = (error) => error?.code === '23514'
 export function isMissingColumnError(error) {
   const text = `${error?.message ?? ''} ${error?.details ?? ''}`
   return error?.code === '42703' || error?.code === 'PGRST204' || /column .*does not exist|could not find the .* column/i.test(text)
+}
+
+// Column names in unique constraints -> the label users see on the forms.
+const UNIQUE_LABELS = {
+  code: 'Code',
+  part_no: 'Part No',
+  name: 'Name',
+  employee_code: 'Employee Code',
+  'reason_type, reason': 'Reason',
+  'product_id, step_no': 'Step No',
+}
+
+/** "Part No PART-001 already exists." from a 23505's details
+ * ('Key (part_no)=(PART-001) already exists.'); null when it can't be parsed. */
+export function uniqueViolationMessage(details) {
+  const m = String(details ?? '').match(/^Key \((.+?)\)=\((.+?)\) already exists/)
+  if (!m) return null
+  const [, cols, value] = m
+  const label = UNIQUE_LABELS[cols] ?? cols.replace(/_/g, ' ')
+  // composite keys: show only the last value (e.g. the reason text, the step no)
+  const shown = cols.includes(',') ? value.split(',').pop().trim() : value
+  return `${label} ${shown} already exists.`
 }

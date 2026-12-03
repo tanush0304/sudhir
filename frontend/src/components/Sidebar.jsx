@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { NAV_ITEMS, canSeeSubItem } from '../utils/constants'
 import { moduleTheme } from '../theme/moduleTheme'
+import { useState } from 'react'
 
 function initialsFor(email) {
   const name = email?.split('@')[0] ?? ''

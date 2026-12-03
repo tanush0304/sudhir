@@ -3,6 +3,7 @@ import PageHeader from './PageHeader'
 import ActionToolbar from './ActionToolbar'
 import FormSection, { Field, TextInput, SelectInput } from './FormSection'
 import RecordsList from './RecordsList'
+import SearchableSelect from './SearchableSelect'
 import TimeInput12 from './TimeInput12'
 import SelectWithAddNew, { mergeOptions } from './SelectWithAddNew'
 import { exportToCsv, exportToPdf } from '../utils/exportUtils'
@@ -11,6 +12,7 @@ import { trimTextFields, requiredMissing, codeTooLong, duplicateCodeError } from
 import Banner from './Banner'
 import { FieldErrorProvider, useFieldError } from './FieldError'
 import { useDeleteConfirm, labelOf } from './ConfirmDialog'
+import { dbErrorMessage } from '../utils/dbErrors'
 
 // A section's width reflects how much content it holds, not a fixed column
 // split -- a short section (few fields) can sit narrower next to a taller
@@ -37,6 +39,14 @@ const WIDTH_CLASS = {
  *   the section's own field count/content, not to force an equal grid.
  * listColumns: RecordsList column config
  * searchFields: form fields the toolbar search box matches against (client-side)
+ * codeField: the user-typed unique code checked for length/duplicates on New
+ *   (defaults to pkField; pass null when there is none, e.g. a uuid pk).
+ * canWrite: false hides New/Save/Edit/Delete -- read-only list + view.
+ * allowCreate: false hides New (rows created elsewhere, e.g. "app users").
+ * api.deactivate(pk, isActive): when given (and no api.remove), the Delete
+ *   button becomes Deactivate / Reactivate on form.is_active -- no hard delete.
+ * Field extras: type 'searchSelect' (SearchableSelect), readOnly (shown, never
+ *   edited or saved). Only section field keys (minus readOnly) are saved.
  */
 export default function MasterFormScreen({
   title,
@@ -50,6 +60,9 @@ export default function MasterFormScreen({
   exportFilename,
   recordType = 'record',
   nameField,
+  codeField,
+  canWrite = true,
+  allowCreate = true,
   renderAfterSections, // optional ({ form, mode, nextNumber }) => extra card(s) under the sections (own save); nextNumber = sections.length + 1
 }) {
   const [records, setRecords] = useState([])
@@ -115,10 +128,11 @@ export default function MasterFormScreen({
     const cleaned = trimTextFields(form)
     const missing = requiredMissing(fields, cleaned)
     if (missing) return { error: `${missing.label} is required.`, field: missing.key }
-    const pkLabel = fields.find((f) => f.key === pkField)?.label ?? 'Code'
-    if (mode === 'new') {
-      const err = codeTooLong(cleaned[pkField], pkLabel) ?? duplicateCodeError(cleaned[pkField], records.map((r) => r[pkField]))
-      if (err) return { error: err, field: pkField }
+    const codeKey = codeField === undefined ? pkField : codeField
+    const codeLabel = fields.find((f) => f.key === codeKey)?.label ?? 'Code'
+    if (codeKey && mode === 'new') {
+      const err = codeTooLong(cleaned[codeKey], codeLabel) ?? duplicateCodeError(cleaned[codeKey], records.map((r) => r[codeKey]))
+      if (err) return { error: err, field: codeKey }
     }
     for (const f of fields) {
       if (f.mobile) {
@@ -147,16 +161,25 @@ export default function MasterFormScreen({
     try {
       // Blank optional number / date / true-false fields go to the DB as
       // null -- "" is rejected for numeric, date and boolean columns.
-      const payload = withTypedFields(cleaned, typedKeysFromFields(fields))
+      // Only the form's own (editable) fields go to the DB -- never the pk,
+      // timestamps or joined display columns from the list query.
+      const editable = fields.filter((f) => !f.readOnly)
+      const picked = Object.fromEntries(editable.map((f) => [f.key, cleaned[f.key]]))
+      const typed = withTypedFields(picked, typedKeysFromFields(editable))
+      // Blank optional values -> null: "" is not a valid uuid/date, and two ""
+      // would collide on a unique column (e.g. an optional employee code).
+      const payload = Object.fromEntries(Object.entries(typed).map(([k, v]) => [k, v === '' ? null : v]))
+      let saved
       if (mode === 'edit') {
-        await api.update(form[pkField], payload)
+        saved = await api.update(form[pkField], payload)
       } else {
-        await api.create(payload)
+        saved = await api.create(payload)
       }
       await refresh()
+      if (saved && typeof saved === 'object') setForm({ ...emptyForm, ...saved })
       setMode('view')
     } catch (e) {
-      setSaveError(e.message)
+      setSaveError(dbErrorMessage(e))
     } finally {
       setSaving(false)
     }
@@ -172,12 +195,32 @@ export default function MasterFormScreen({
         await refresh()
         handleClear()
       } catch (e) {
-        setSaveError(e.message)
+        setSaveError(dbErrorMessage(e))
       } finally {
         setSaving(false)
       }
     })
   }
+
+  // Soft delete: flips is_active. Reversible, so no confirm dialog.
+  async function handleToggleActive() {
+    if (!form[pkField]) return
+    const next = form.is_active === false
+    setSaving(true)
+    setSaveError(null)
+    try {
+      await api.deactivate(form[pkField], next)
+      await refresh()
+      setForm((f) => ({ ...f, is_active: next }))
+      setMode('view')
+    } catch (e) {
+      setSaveError(dbErrorMessage(e))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const softDelete = Boolean(api.deactivate) && !api.remove
 
   function handleExportExcel() {
     exportToCsv(listColumns, filteredRecords, exportFilename ?? 'export.csv')
@@ -202,12 +245,16 @@ export default function MasterFormScreen({
       {del.dialog}
       <PageHeader title={title} subtitle={subtitle} />
       <ActionToolbar
+        showCrudButtons={canWrite}
+        showNew={allowCreate}
+        showDelete={softDelete || Boolean(api.remove)}
+        deleteLabel={softDelete ? (form.is_active === false ? 'Reactivate' : 'Deactivate') : 'Delete'}
         onNew={handleNew}
         onSave={handleSave}
         onEdit={handleEdit}
-        onDelete={handleDelete}
+        onDelete={softDelete ? handleToggleActive : handleDelete}
         onClear={handleClear}
-        canSave={!readOnly && !saving}
+        canSave={!readOnly && !saving && (allowCreate || mode === 'edit')}
         canEdit={mode === 'view'}
         canDelete={mode !== 'new' && !saving}
         onExportExcel={handleExportExcel}
@@ -228,11 +275,18 @@ export default function MasterFormScreen({
             >
               {section.fields.map((f) => (
                 <Field key={f.key} name={f.key} label={f.label} required={f.required} width={f.width ?? (f.colSpan ? 'long' : 'medium')} className={f.fullWidth ? 'basis-full' : ''}>
-                  {f.type === 'select' ? (
+                  {f.type === 'searchSelect' ? (
+                    <SearchableSelect
+                      value={form[f.key] ?? ''}
+                      onChange={handleField(f.key)}
+                      disabled={readOnly || f.readOnly || !canWrite || (f.lockOnEdit && pkLocked)}
+                      options={f.options}
+                    />
+                  ) : f.type === 'select' ? (
                     <SelectInput
                       value={form[f.key] ?? ''}
                       onChange={handleField(f.key)}
-                      disabled={readOnly || (f.lockOnEdit && pkLocked)}
+                      disabled={readOnly || f.readOnly || !canWrite || (f.lockOnEdit && pkLocked)}
                       options={f.options}
                     />
                   ) : f.type === 'addNew' ? (
@@ -240,21 +294,21 @@ export default function MasterFormScreen({
                     <SelectWithAddNew
                       value={form[f.key] ?? ''}
                       onChange={handleField(f.key)}
-                      disabled={readOnly || (f.lockOnEdit && pkLocked)}
+                      disabled={readOnly || f.readOnly || !canWrite || (f.lockOnEdit && pkLocked)}
                       options={mergeOptions(f.options ?? [], records.map((r) => r[f.key]))}
                     />
                   ) : f.type === 'time12' ? (
                     <TimeInput12
                       value={form[f.key] ?? ''}
                       onChange={handleField(f.key)}
-                      disabled={readOnly || (f.lockOnEdit && pkLocked)}
+                      disabled={readOnly || f.readOnly || !canWrite || (f.lockOnEdit && pkLocked)}
                     />
                   ) : (
                     <TextInput
                       type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : f.type === 'email' ? 'email' : 'text'}
                       value={form[f.key] ?? ''}
                       onChange={handleField(f.key)}
-                      disabled={readOnly || (f.lockOnEdit && pkLocked)}
+                      disabled={readOnly || f.readOnly || !canWrite || (f.lockOnEdit && pkLocked)}
                     />
                   )}
                 </Field>
@@ -264,7 +318,7 @@ export default function MasterFormScreen({
           ))}
         </div>
 
-        {renderAfterSections?.({ form, mode, nextNumber: sections.length + 1 })}
+        {renderAfterSections?.({ form, mode, canWrite, nextNumber: sections.length + 1 })}
 
         <RecordsList
           title={`${title} List`}

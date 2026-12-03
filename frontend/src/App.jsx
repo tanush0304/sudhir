@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabaseClient'
 import Sidebar from './components/Sidebar'
 import LoginScreen from './components/LoginScreen'
 import NoAccessScreen from './components/NoAccessScreen'
 import PlaceholderPage from './components/PlaceholderPage'
+import ModuleErrorBoundary from './components/ModuleErrorBoundary'
 import MainMenu from './modules/MainMenu'
 import { ModuleThemeProvider } from './components/ModuleTheme'
 import { headerBreadcrumb } from './utils/breadcrumb'
@@ -11,6 +12,10 @@ import { PageHeaderBandProvider } from './components/PageHeader'
 import { getMyAppUser, hasAppAccess } from './data/queries/appUsers'
 import { NAV_ITEMS, canWrite } from './utils/constants'
 import { authTransition } from './utils/authTransition'
+
+// Lazy: Masters pulls in the Excel/PDF export libraries.
+const MastersModule = lazy(() => import('./modules/masters/MastersModule'))
+const ProductionLogScreen = lazy(() => import('./modules/productionLog/ProductionLogScreen'))
 
 function App() {
   const [session, setSession] = useState(undefined) // undefined = still checking, null = signed out
@@ -112,7 +117,17 @@ function App() {
         <PageHeaderBandProvider breadcrumb={headerBreadcrumb(module.key, activeSubKey, () => handleSelect(module.key))}>
           {/* min-w-0 lets every screen shrink to the space beside the sidebar. */}
           <div className="bg-page flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-            <PlaceholderPage title={module.label} readOnly={!canWrite(module.key, role)} />
+            <ModuleErrorBoundary key={`${module.key}/${activeSubKey ?? ''}`} title={module.label}>
+            <Suspense fallback={<div className="flex flex-1 items-center justify-center text-sm text-gray-400">Loading...</div>}>
+            {module.key === 'masters' ? (
+              <MastersModule key={activeSubKey ?? 'landing'} activeTab={activeSubKey} role={role} onSelect={(subKey) => handleSelectSub('masters', subKey)} />
+            ) : module.key === 'production-log' ? (
+              <ProductionLogScreen role={role} />
+            ) : (
+              <PlaceholderPage title={module.label} readOnly={!canWrite(module.key, role)} />
+            )}
+            </Suspense>
+            </ModuleErrorBoundary>
           </div>
         </PageHeaderBandProvider>
       </ModuleThemeProvider>
