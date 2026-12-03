@@ -25,6 +25,8 @@ import App from './App'
 
 const SESSION = { user: { id: 'u1', email: 'someone@example.com' } }
 const USER = { id: 'u1', full_name: 'Test Admin', employee_code: 'E1', role: 'admin', is_active: true, access_until: null }
+vi.mock('./modules/quality/FinalInspectionScreen', () => ({ default: () => <h2>Fake final inspection</h2> }))
+
 const MODULES = ['Masters', 'Customer Orders', 'Production', 'Jobwork', 'Quality', 'Stores', 'Reports & Dashboard']
 
 beforeEach(() => {
@@ -69,14 +71,14 @@ describe('App shell', () => {
     expect(await screen.findByText('Fake production data entry')).toBeTruthy()
   })
 
-  it('Jobwork lands on Despatch / Receipt tiles; Quality and Stores show placeholders', async () => {
+  it('Jobwork lands on Despatch / Receipt tiles; Quality opens Final Inspection; Stores is a placeholder', async () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Jobwork' }))
     expect(tileNames()).toEqual(['Open Despatch', 'Open Receipt'])
     fireEvent.click(within(sidebar()).getByRole('button', { name: 'Open Quality' }))
     expect(tileNames()).toEqual(['Open Final Inspection', 'Open Customer Complaint'])
     fireEvent.click(screen.getByRole('button', { name: 'Open Final Inspection' }))
-    expect(screen.getAllByText('Final Inspection').length).toBeGreaterThan(0)
+    expect(await screen.findByText('Fake final inspection')).toBeTruthy()
     fireEvent.click(within(sidebar()).getByRole('button', { name: 'Open Stores' }))
     expect(screen.getAllByText('Finished Goods Despatch').length).toBeGreaterThan(0)
   })

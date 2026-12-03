@@ -11,6 +11,7 @@ const ProductionLogScreen = lazy(() => import('./productionLog/ProductionLogScre
 const ManualOperationsScreen = lazy(() => import('./manualOperations/ManualOperationsScreen'))
 const JobWorkModule = lazy(() => import('./jobWork/JobWorkModule'))
 const CustomerScheduleScreen = lazy(() => import('./customerOrders/CustomerScheduleScreen'))
+const FinalInspectionScreen = lazy(() => import('./quality/FinalInspectionScreen'))
 const PoSummaryScreen = lazy(() => import('./customerOrders/PoSummaryScreen'))
 
 /** module key -> sub key -> ({ role }) => screen. Sub-screens not listed here are placeholders. */
@@ -25,6 +26,9 @@ export const SCREENS = {
   production: {
     'production-data-entry': ({ role }) => <ProductionLogScreen role={role} />,
     'manual-operations': ({ role }) => <ManualOperationsScreen role={role} />,
+  },
+  quality: {
+    inspection: ({ role }) => <FinalInspectionScreen role={role} />,
   },
   'job-order': {
     dispatch: ({ role }) => <JobWorkModule role={role} screen="dispatch" />,

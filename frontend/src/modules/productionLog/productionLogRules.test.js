@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cycleTimeLookup, cycleTimeFor, capacity, runMinutes, emptyRow, isRowEmpty, rowErrors, rowWarnings, checkGrid, toPayload, daySummary, missingMachines, buildGrid, yesterdayISO, activeShifts, defaultShift, shiftHoursFor } from './productionLogRules'
+import { cycleTimeLookup, cycleTimeFor, capacity, runMinutes, emptyRow, isRowEmpty, rowErrors, rowWarnings, checkGrid, toPayload, daySummary, missingMachines, buildGrid, yesterdayISO, operatorClashes, OPERATOR_ON_TWO_MACHINES_BLOCKS, activeShifts, defaultShift, shiftHoursFor } from './productionLogRules'
 
 const M1 = { id: 'm1', code: 'CNC-03', default_product_id: 'p1', is_active: true }
 const M2 = { id: 'm2', code: 'CNC-06', default_product_id: 'p2', is_active: true }
@@ -164,5 +164,33 @@ describe('shifts', () => {
     expect(shiftHoursFor(NIGHT)).toBe('7.5')
     expect(shiftHoursFor(undefined)).toBe('8')
     expect(shiftHoursFor({ regular_hours: null })).toBe('8')
+  })
+})
+
+describe('operator on two machines', () => {
+  const machinesById = new Map([[M1.id, M1], [M2.id, M2]])
+  const employeesById = new Map([['e1', { id: 'e1', name: 'Ravi' }]])
+  it('warns (not blocks) when the same operator is on another machine', () => {
+    expect(OPERATOR_ON_TWO_MACHINES_BLOCKS).toBe(false)
+    const a = row({ operator_id: 'e1', produced_qty: '1' })
+    const b = { ...emptyRow(M2), operator_id: 'e1', produced_qty: '2' }
+    const [ca, cb] = checkGrid([a, b], machinesById, new Map(), employeesById)
+    expect(ca.warnings).toContain('Ravi is already on CNC-06 this shift.')
+    expect(cb.warnings).toContain(`Ravi is already on ${M1.code} this shift.`)
+    expect(ca.errors).toEqual([])
+  })
+  it('changeover rows of the same machine with the same operator do not warn', () => {
+    const a = row({ operator_id: 'e1', produced_qty: '1' })
+    const b = row({ product_id: 'p2', operator_id: 'e1', produced_qty: '2' })
+    expect(operatorClashes(a, [b], machinesById, employeesById)).toEqual([])
+  })
+  it('no operator, different operators or an empty row: no warning', () => {
+    const a = row({ produced_qty: '1' })
+    expect(operatorClashes(a, [{ ...emptyRow(M2), produced_qty: '1' }], machinesById, employeesById)).toEqual([])
+    expect(operatorClashes(row({ operator_id: 'e1' }), [{ ...emptyRow(M2), operator_id: 'e2' }], machinesById, employeesById)).toEqual([])
+  })
+  it('one message per other machine, even with changeovers there', () => {
+    const others = [{ ...emptyRow(M2), operator_id: 'e1' }, { ...emptyRow(M2, 'p9'), operator_id: 'e1' }]
+    expect(operatorClashes(row({ operator_id: 'e1' }), others, machinesById, employeesById)).toHaveLength(1)
   })
 })

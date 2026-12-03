@@ -168,15 +168,34 @@ export function toPayload(row, entryDate, shiftId) {
   }
 }
 
+/** Same operator on two different machines in one date + shift:
+ * false = warning (Save anyway), true = blocking error. */
+export const OPERATOR_ON_TWO_MACHINES_BLOCKS = false
+
+/** "<name> is already on <machine> this shift" for every OTHER machine where
+ * the row's operator also has a filled row. Changeover rows of the same
+ * machine don't count. `others` = the other filled rows of the date + shift. */
+export function operatorClashes(row, others, machinesById, employeesById) {
+  if (blank(row.operator_id)) return []
+  const machineIds = [...new Set(others.filter((o) => o.operator_id === row.operator_id && o.machine_id !== row.machine_id).map((o) => o.machine_id))]
+  const name = employeesById?.get(row.operator_id)?.name ?? 'This operator'
+  return machineIds.map((id) => `${name} is already on ${machinesById?.get(id)?.code ?? 'another machine'} this shift.`)
+}
+
 /** Splits the grid into rows to save (filled) and checks them all.
  * Returns [{ row, errors, warnings }] for filled rows only. */
-export function checkGrid(rows, machinesById, cycleTimes) {
+export function checkGrid(rows, machinesById, cycleTimes, employeesById) {
   const filled = rows.filter((r) => !isRowEmpty(r))
-  return filled.map((row) => ({
-    row,
-    errors: rowErrors(row, filled.filter((o) => o !== row)),
-    warnings: rowWarnings(row, machinesById.get(row.machine_id), cycleTimeFor(cycleTimes, row)),
-  }))
+  return filled.map((row) => {
+    const others = filled.filter((o) => o !== row)
+    const clashes = operatorClashes(row, others, machinesById, employeesById)
+    const block = OPERATOR_ON_TWO_MACHINES_BLOCKS
+    return {
+      row,
+      errors: [...rowErrors(row, others), ...(block ? clashes : [])],
+      warnings: [...rowWarnings(row, machinesById.get(row.machine_id), cycleTimeFor(cycleTimes, row)), ...(block ? [] : clashes)],
+    }
+  })
 }
 
 /** Day totals over filled rows. PPM = rejected / produced * 1,000,000 (null when nothing produced). */

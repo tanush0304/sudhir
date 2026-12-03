@@ -13,7 +13,7 @@ vi.mock('../../data/queries/machines', () => ({ machinesApi: { list: vi.fn().moc
   { id: 'm1', code: 'CNC-03', default_product_id: 'p1', is_active: true },
   { id: 'm2', code: 'CNC-06', default_product_id: 'p1', is_active: true },
 ]) } }))
-vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud' }]) } }))
+vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud' }, { id: 'p2', part_no: 'PART-002', name: 'Pin' }]) } }))
 // Cycle time only for PART-001 on CNC-03 (m1); none on CNC-06 (m2).
 vi.mock('../../data/queries/cycleTimes', () => ({
   cycleTimesApi: { list: vi.fn().mockResolvedValue([{ id: 'c1', product_id: 'p1', machine_id: 'm1', cycle_time_sec: 45, is_active: true }]) },
@@ -22,7 +22,7 @@ vi.mock('../../data/queries/shifts', () => ({ shiftsApi: { list: vi.fn().mockRes
   { id: 's2', name: 'Night', start_time: '20:00:00', regular_hours: 10 },
   { id: 's1', name: 'Day', start_time: '08:00:00', regular_hours: 8 },
 ]) } }))
-vi.mock('../../data/queries/employees', () => ({ employeesApi: { list: vi.fn().mockResolvedValue([]) } }))
+vi.mock('../../data/queries/employees', () => ({ employeesApi: { list: vi.fn().mockResolvedValue([{ id: 'e1', code: 'E01', name: 'Ravi' }]) } }))
 vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'DOWNTIME', reason: 'Breakdown' }]) } }))
 
 import ProductionLogScreen from './ProductionLogScreen'
@@ -120,6 +120,46 @@ describe('ProductionLogScreen', () => {
     fireEvent.change(screen.getByLabelText('Shift'), { target: { value: 's2' } })
     await waitFor(() => expect(q.listLogsForShift).toHaveBeenLastCalledWith(expect.any(String), 's2', { includeUnassigned: false }))
     await waitFor(() => expect(screen.getAllByLabelText('Shift hours')[0].value).toBe('10'))
+  })
+
+  it('same operator on two machines: warning, Save anyway saves both', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    for (const i of [0, 1]) {
+      fireEvent.click(screen.getAllByRole('combobox', { name: 'Operator' })[i])
+      fireEvent.click(await screen.findByRole('option', { name: /Ravi/ }))
+      fireEvent.change(producedInputs()[i], { target: { value: '10' } })
+    }
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/Ravi is already on CNC-06 this shift/)).toBeTruthy()
+    expect(within(dialog).getByText(/Ravi is already on CNC-03 this shift/)).toBeTruthy()
+    expect(q.insertLog).not.toHaveBeenCalled()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }))
+    await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(2))
+  })
+
+  it('same operator on a changeover row of the same machine: no warning', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs()).toHaveLength(2))
+    fireEvent.click(screen.getAllByRole('button', { name: /Add product/ })[0])
+    const pickOp = async (i) => {
+      fireEvent.click(screen.getAllByRole('combobox', { name: 'Operator' })[i])
+      fireEvent.click(await screen.findByRole('option', { name: /Ravi/ }))
+    }
+    await pickOp(0)
+    await pickOp(1)
+    fireEvent.click(screen.getAllByRole('combobox', { name: 'Product' })[1])
+    fireEvent.click(await screen.findByRole('option', { name: /PART-002/ }))
+    fireEvent.change(producedInputs()[0], { target: { value: '10' } })
+    fireEvent.change(producedInputs()[1], { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: /Save all/ }))
+    // PART-002 isn't CNC-03's default product, so that warning shows -- but no operator warning
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText(/differs from the machine's default/)).toBeTruthy()
+    expect(within(dialog).queryByText(/is already on/)).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save anyway' }))
+    await waitFor(() => expect(q.insertLog).toHaveBeenCalledTimes(2))
   })
 
   it('is read-only without write access', async () => {

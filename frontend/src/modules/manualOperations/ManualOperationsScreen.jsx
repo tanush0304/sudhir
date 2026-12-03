@@ -18,9 +18,11 @@ import { activeShifts, defaultShift, yesterdayISO } from '../productionLog/produ
 import { buildOpRows, emptyOpRow, isOpRowEmpty, checkOpRows, toOpPayload, opRowFromLog, opsSummary } from './manualOpsRules'
 
 const CELL = 'w-full min-w-0 rounded border border-slate-300 px-1.5 py-1 text-xs focus:outline-none focus:ring-2 focus:ring-brandblue/30 disabled:bg-slate-50 disabled:text-slate-600'
-const NUM = `${CELL} text-right`
+const NUM = `${CELL} text-right [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none`
+// Frozen first column: stays put while the rest of the grid scrolls sideways.
+const STICKY = 'sticky left-0 z-10 shadow-[1px_0_0_0_#e2e8f0]'
 const fmt = (n) => n.toLocaleString('en-IN')
-const HEADERS = ['Employee', 'Part No', 'Part Name', 'Operation', 'Qty done', 'Rejected', 'Rejection reason', 'Hours', 'Remarks', '']
+const HEADERS = ['Employee', 'Part No', 'Part Name', 'Operation', 'Qty done', 'Rejected', 'Rejection reason', 'Hours', 'Remarks']
 
 /** Production → Manual Operations: employee-wise manual work per date + shift
  * (demo UX: shift, employee, part no with part name filled in). */
@@ -179,15 +181,15 @@ export default function ManualOperationsScreen({ role }) {
         ) : (
           <>
             <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-              <table className="w-full min-w-[1150px] table-fixed text-xs">
+              <table className="w-full min-w-[1000px] table-fixed text-xs">
                 <colgroup>
-                  <col className="w-[170px]" /><col className="w-[140px]" /><col className="w-[150px]" /><col className="w-[140px]" /><col className="w-[76px]" />
-                  <col className="w-[72px]" /><col className="w-[140px]" /><col className="w-[64px]" /><col /><col className="w-[70px]" />
+                  <col className="w-[190px]" /><col className="w-[130px]" /><col className="w-[140px]" /><col className="w-[130px]" /><col className="w-[64px]" />
+                  <col className="w-[58px]" /><col className="w-[130px]" /><col className="w-[52px]" /><col className="min-w-[110px]" />
                 </colgroup>
                 <thead className="bg-brandsky text-left text-brandnavy">
                   <tr>
-                    {HEADERS.map((h) => (
-                      <th key={h} className="px-1.5 py-2 font-semibold">{h}</th>
+                    {HEADERS.map((h, i) => (
+                      <th key={h} className={`px-1.5 py-2 font-semibold leading-tight ${i === 0 ? `${STICKY} z-20 bg-brandsky` : ''}`}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -198,7 +200,14 @@ export default function ManualOperationsScreen({ role }) {
                     return (
                       <RowGroup key={row.key} problems={problems}>
                         <tr className={`border-t border-slate-200 ${problems.length ? 'bg-red-50' : ''}`}>
-                          <td className="px-1.5 py-1"><SearchableSelect aria-label="Employee" options={lookups.employeeOptions} value={row.employee_id} disabled={ro} onChange={(e) => edit(row.key, 'employee_id', e.target.value)} /></td>
+                          <td className={`${STICKY} px-1.5 py-1 ${problems.length ? 'bg-red-50' : 'bg-white'}`}>
+                            <div className="flex items-center gap-1">
+                              <div className="min-w-0 flex-1"><SearchableSelect aria-label="Employee" options={lookups.employeeOptions} value={row.employee_id} disabled={ro} onChange={(e) => edit(row.key, 'employee_id', e.target.value)} /></div>
+                              {canWrite && !row.id && (
+                                <button type="button" onClick={() => removeNewRow(row.key)} aria-label="Remove row" title="Remove this unsaved row" className="shrink-0 rounded px-1 text-[13px] leading-none text-red-700 hover:bg-red-50">×</button>
+                              )}
+                            </div>
+                          </td>
                           <td className="px-1.5 py-1"><SearchableSelect aria-label="Part No" options={lookups.productOptions} value={row.product_id} disabled={ro} onChange={(e) => edit(row.key, 'product_id', e.target.value)} /></td>
                           <td className="truncate px-1.5 py-1 text-slate-700" data-testid="part-name">{lookups.productsById.get(row.product_id)?.name ?? ''}</td>
                           <td className="px-1.5 py-1"><SearchableSelect aria-label="Operation" options={lookups.operationOptions} value={row.operation_id} disabled={ro} onChange={(e) => edit(row.key, 'operation_id', e.target.value)} /></td>
@@ -207,11 +216,6 @@ export default function ManualOperationsScreen({ role }) {
                           <td className="px-1.5 py-1"><SearchableSelect aria-label="Rejection reason" options={lookups.rejectionOptions} value={row.rejection_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'rejection_reason_id', e.target.value)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Hours" type="number" step="0.5" min="0" max="24" className={NUM} value={row.hours} disabled={ro} onChange={(e) => edit(row.key, 'hours', e.target.value)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Remarks" className={CELL} value={row.remarks} disabled={ro} onChange={(e) => edit(row.key, 'remarks', e.target.value)} /></td>
-                          <td className="px-1.5 py-1 text-right">
-                            {canWrite && !row.id && (
-                              <button type="button" onClick={() => removeNewRow(row.key)} className="rounded px-1.5 py-1 text-[11px] text-red-700 hover:bg-red-50">Remove</button>
-                            )}
-                          </td>
                         </tr>
                       </RowGroup>
                     )

@@ -11,7 +11,7 @@ const RECEIPT_COLS = 'id, dispatch_id, vendor_dc_no, receipt_date, received_qty,
 const PAGE = 1000
 
 /** Every row of a query, page by page (PostgREST caps one response at ~1000 rows). */
-async function fetchAll(build) {
+export async function fetchAll(build) {
   const rows = []
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await build().range(from, from + PAGE - 1)
