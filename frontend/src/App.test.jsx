@@ -59,7 +59,7 @@ describe('App shell', () => {
     expect(screen.getByText('Test Admin')).toBeTruthy()
     expect(tileNames()).toEqual([
       'Open Employee Master', 'Open Shift Master', 'Open Customer Master', 'Open Supplier Master', 'Open Vendor Master', 'Open Job Work Master',
-      'Open Machine Master', 'Open Raw Material Master', 'Open Product Master', 'Open Cycle Time Master', 'Open Reasons Master', 'Open User Management',
+      'Open Machine Master', 'Open Raw Material Master', 'Open Product Master', 'Open Cycle Time Master', 'Open User Management',
     ])
   })
 
@@ -88,7 +88,7 @@ describe('App shell', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Masters' }))
     expect(tileNames()).not.toContain('Open User Management')
-    expect(tileNames()).toHaveLength(11)
+    expect(tileNames()).toHaveLength(10)
   })
 
   it('a crashing screen shows a readable error, and the sidebar still works', async () => {

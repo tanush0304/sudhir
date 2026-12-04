@@ -11,7 +11,7 @@ describe('navigation (demo order and naming)', () => {
     expect(NAV_ITEMS.map((n) => n.label)).toEqual(['Masters', 'Customer Orders', 'Production', 'Jobwork', 'Quality', 'Stores', 'Reports & Dashboard'])
   })
   it('sub-screens', () => {
-    expect(subs('masters')).toEqual(['Employee Master', 'Shift Master', 'Customer Master', 'Supplier Master', 'Vendor Master', 'Job Work Master', 'Machine Master', 'Raw Material Master', 'Product Master', 'Cycle Time Master', 'Reasons Master', 'User Management'])
+    expect(subs('masters')).toEqual(['Employee Master', 'Shift Master', 'Customer Master', 'Supplier Master', 'Vendor Master', 'Job Work Master', 'Machine Master', 'Raw Material Master', 'Product Master', 'Cycle Time Master', 'User Management'])
     expect(subs('customer-order')).toEqual(['Customer PO / Schedule', 'PO Summary'])
     expect(subs('production')).toEqual(['Production Data Entry', 'Manual Operations'])
     expect(subs('job-order')).toEqual(['Despatch', 'Receipt'])
@@ -26,7 +26,8 @@ describe('navigation (demo order and naming)', () => {
     }
   })
   it('built screens are wired; the rest stay placeholders', () => {
-    expect(Object.keys(SCREENS.masters)).toHaveLength(12)
+    expect(Object.keys(SCREENS.masters)).toHaveLength(11)
+    expect(SCREENS.masters.reasons).toBeUndefined()
     expect(SCREENS.masters['raw-material']).toBeTruthy()
     expect(SCREENS.masters['cycle-time']).toBeTruthy()
     expect(SCREENS.masters.shift && SCREENS.masters.machine).toBeTruthy()

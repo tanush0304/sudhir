@@ -35,10 +35,11 @@ vi.mock('../../data/queries/shifts', () => ({ shiftsApi: { list: vi.fn().mockRes
   { id: 's1', name: 'Day', start_time: '08:00:00', regular_hours: 8 },
 ]) } }))
 vi.mock('../../data/queries/employees', () => ({ employeesApi: { list: vi.fn().mockResolvedValue([{ id: 'e1', code: 'E01', name: 'Ravi' }]) } }))
-vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'DOWNTIME', reason: 'Breakdown' }]) } }))
+vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'DOWNTIME', reason: 'Breakdown' }]) }, findOrCreateReason: vi.fn(async (name, type) => ({ id: 'new-reason', reason_type: type, reason: name, is_active: true })), withReason: (rows, r) => [...rows.filter((x) => x.id !== r.id), r] }))
 
 import ProductionLogScreen from './ProductionLogScreen'
 import * as jw from '../../data/queries/jobWork'
+import * as reasonsQ from '../../data/queries/reasons'
 
 beforeEach(() => {
   q.listLogsForShift.mockResolvedValue([])
@@ -52,6 +53,23 @@ afterEach(() => {
 const producedInputs = () => screen.getAllByLabelText('Produced')
 
 describe('ProductionLogScreen', () => {
+  it('admin adds a downtime reason from the row (type DOWNTIME) and it is picked', async () => {
+    render(<ProductionLogScreen role="admin" />)
+    await waitFor(() => expect(producedInputs().length).toBeGreaterThan(0))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add new downtime reason' })[0])
+    fireEvent.change(screen.getByLabelText('New Downtime reason'), { target: { value: ' Tool  change ' } })
+    fireEvent.keyDown(screen.getByLabelText('New Downtime reason'), { key: 'Enter' })
+    await waitFor(() => expect(reasonsQ.findOrCreateReason).toHaveBeenCalledWith('Tool change', 'DOWNTIME', expect.any(Array)))
+    await waitFor(() => expect(screen.getAllByRole('combobox', { name: 'Downtime reason' })[0].value).toBe('Tool change'))
+  })
+
+  it('only admin sees + Add new on reasons', async () => {
+    render(<ProductionLogScreen role="data_entry" />)
+    await waitFor(() => expect(producedInputs().length).toBeGreaterThan(0))
+    expect(screen.queryByRole('button', { name: 'Add new rejection reason' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add new downtime reason' })).toBeNull()
+  })
+
   it('saves only filled rows, with entered_by on insert', async () => {
     render(<ProductionLogScreen role="data_entry" />)
     await waitFor(() => expect(producedInputs()).toHaveLength(2))

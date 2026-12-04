@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Save, AlertTriangle } from 'lucide-react'
 import PageHeader from '../../components/PageHeader'
 import SearchableSelect from '../../components/SearchableSelect'
+import SelectAddNew from '../../components/SelectAddNew'
 import Banner from '../../components/Banner'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { machinesApi } from '../../data/queries/machines'
 import { productsApi } from '../../data/queries/products'
 import { cycleTimesApi } from '../../data/queries/cycleTimes'
 import { employeesApi } from '../../data/queries/employees'
-import { reasonsApi } from '../../data/queries/reasons'
+import { reasonsApi, findOrCreateReason, withReason } from '../../data/queries/reasons'
 import { shiftsApi } from '../../data/queries/shifts'
 import { listLogsForShift, insertLog, updateLog } from '../../data/queries/productionLogs'
 import { listAllRouteSteps, listProductionForStock, listManualForStock, listDispatches, listReceipts } from '../../data/queries/jobWork'
@@ -30,6 +31,7 @@ const fmt = (n) => (n === null || n === undefined ? '—' : n.toLocaleString('en
 
 export default function ProductionLogScreen({ role }) {
   const canWrite = canWriteModule('production', role)
+  const canAddReason = canWriteModule('masters', role) // reasons master: admin write (RLS)
   const [date, setDate] = useState(yesterdayISO)
   const [shiftId, setShiftId] = useState('')
   const [stockProd, setStockProd] = useState([]) // all dates' production logs (stock columns), refreshed after save
@@ -123,6 +125,13 @@ export default function ProductionLogScreen({ role }) {
     if (!next || next === shiftId) return
     if (dirty && !window.confirm('You have unsaved changes for this shift. Discard them?')) return
     setShiftId(next)
+  }
+
+  // Add-new from a row's reason picker: create (or reuse) the reason with this type, pick it.
+  async function addReason(rowKey, field, type, name) {
+    const reason = await findOrCreateReason(name, type, masters.reasons)
+    setMasters((m) => ({ ...m, reasons: withReason(m.reasons, reason) }))
+    edit(rowKey, field, reason.id)
   }
 
   function edit(key, field, value) {
@@ -324,11 +333,11 @@ export default function ProductionLogScreen({ role }) {
                         <td className="px-1.5 py-1"><input aria-label="Produced" type="number" min="0" className={NUM} value={row.produced_qty} disabled={ro} onChange={(e) => edit(row.key, 'produced_qty', e.target.value)} /></td>
                         <td className="px-1.5 py-1"><input aria-label="Rejected" type="number" min="0" className={NUM} value={row.rejected_qty} disabled={ro} onChange={(e) => edit(row.key, 'rejected_qty', e.target.value)} /></td>
                         <td className="px-1.5 py-1">
-                          <SearchableSelect aria-label="Rejection reason" options={lookups.rejectionOptions} value={row.rejection_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'rejection_reason_id', e.target.value)} />
+                          <SelectAddNew aria-label="Rejection reason" options={lookups.rejectionOptions} value={row.rejection_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'rejection_reason_id', e.target.value)} onAdd={canAddReason ? (name) => addReason(row.key, 'rejection_reason_id', 'REJECTION', name) : undefined} />
                         </td>
                         <td className="px-1.5 py-1"><input aria-label="Downtime min" type="number" min="0" className={NUM} value={row.downtime_min} disabled={ro} onChange={(e) => edit(row.key, 'downtime_min', e.target.value)} /></td>
                         <td className="px-1.5 py-1">
-                          <SearchableSelect aria-label="Downtime reason" options={lookups.downtimeOptions} value={row.downtime_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'downtime_reason_id', e.target.value)} />
+                          <SelectAddNew aria-label="Downtime reason" options={lookups.downtimeOptions} value={row.downtime_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'downtime_reason_id', e.target.value)} onAdd={canAddReason ? (name) => addReason(row.key, 'downtime_reason_id', 'DOWNTIME', name) : undefined} />
                         </td>
                         <td className="px-1.5 py-1"><input aria-label="Remarks" className={CELL} value={row.remarks} disabled={ro} onChange={(e) => edit(row.key, 'remarks', e.target.value)} /></td>
                       </tr>

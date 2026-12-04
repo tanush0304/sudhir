@@ -4,12 +4,13 @@ import PageHeader from '../../components/PageHeader'
 import ActionToolbar from '../../components/ActionToolbar'
 import FormSection, { Field, TextInput, AutoFillBox } from '../../components/FormSection'
 import SearchableSelect from '../../components/SearchableSelect'
+import SelectAddNew from '../../components/SelectAddNew'
 import RecordsList from '../../components/RecordsList'
 import Banner from '../../components/Banner'
 import { FieldErrorProvider, useFieldError } from '../../components/FieldError'
 import { productsApi } from '../../data/queries/products'
 import { vendorsApi } from '../../data/queries/vendors'
-import { reasonsApi } from '../../data/queries/reasons'
+import { reasonsApi, findOrCreateReason, withReason } from '../../data/queries/reasons'
 import { listDispatches, listReceipts, listAllRouteSteps } from '../../data/queries/jobWork'
 import { listFiReceiptAvailable, listFiInHouseAvailable } from '../../data/queries/views'
 import { routesByProduct } from '../route/stageStock'
@@ -53,6 +54,7 @@ const blankForm = () => ({ id: null, inspection_date: todayISO(), product_id: ''
  * product + source on the left, quantities on the right, split below). */
 export default function FinalInspectionScreen({ role }) {
   const canWrite = canWriteModule('quality', role)
+  const canAddReason = canWriteModule('masters', role) // reasons master: admin write (RLS)
   const [raw, setRaw] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [form, setForm] = useState(blankForm)
@@ -169,6 +171,12 @@ export default function FinalInspectionScreen({ role }) {
     const v = e.target.value
     setSuccess(null)
     setForm((f) => ({ ...f, rejected_qty: v, ok_qty: autoOk(f.inspected_qty, v) || f.ok_qty }))
+  }
+  // Add-new from a split row's reason picker (type REJECTION): create (or reuse), pick it.
+  async function addReason(splitKey, name) {
+    const reason = await findOrCreateReason(name, 'REJECTION', raw.reasons)
+    setRaw((r) => ({ ...r, reasons: withReason(r.reasons, reason) }))
+    setSplit(splitKey, 'reason_id', reason.id)
   }
   function setSplit(key, field, value) {
     setSuccess(null)
@@ -302,7 +310,7 @@ export default function FinalInspectionScreen({ role }) {
                   {form.splits.length === 0 && <p className="text-xs text-slate-500">No rejections.</p>}
                   {form.splits.map((s, i) => (
                     <div key={s.key} className="flex items-center gap-2">
-                      <div className="w-64"><SearchableSelect aria-label={`Rejection reason ${i + 1}`} options={data.reasonOptions} value={s.reason_id} onChange={(e) => setSplit(s.key, 'reason_id', e.target.value)} disabled={readOnly} /></div>
+                      <div className="w-64"><SelectAddNew aria-label={`Rejection reason ${i + 1}`} options={data.reasonOptions} value={s.reason_id} onChange={(e) => setSplit(s.key, 'reason_id', e.target.value)} disabled={readOnly} onAdd={canAddReason ? (name) => addReason(s.key, name) : undefined} /></div>
                       <input aria-label={`Rejection qty ${i + 1}`} type="number" min="1" className={`${INPUT} w-24 text-right`} value={s.qty} onChange={(e) => setSplit(s.key, 'qty', e.target.value)} disabled={readOnly} />
                       {!readOnly && (
                         <button type="button" onClick={() => update({ splits: form.splits.filter((x) => x.key !== s.key) })} className="rounded px-1.5 text-xs text-red-700 hover:bg-red-50">Remove</button>

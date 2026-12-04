@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Package, Cog, AlertTriangle, Users, UserCog, Timer, Clock } from 'lucide-react'
+import { Package, Cog, Users, UserCog, Timer, Clock } from 'lucide-react'
 import MasterFormScreen from '../../components/MasterFormScreen'
 import ComingSoon from '../../components/ComingSoon'
 import { customersApi } from '../../data/queries/customers'
 import { vendorsApi } from '../../data/queries/vendors'
 import { productsApi } from '../../data/queries/products'
 import { machinesApi } from '../../data/queries/machines'
-import { reasonsApi, REASON_TYPES } from '../../data/queries/reasons'
 import { employeesApi } from '../../data/queries/employees'
 import { jobWorkMasterApi } from '../../data/queries/jobWorkMaster'
 import { cycleTimesApi } from '../../data/queries/cycleTimes'
@@ -126,31 +125,6 @@ export default function MastersModule({ activeTab, role }) {
       return <RawMaterialMaster common={common} />
     case 'cycle-time':
       return <CycleTimeScreen common={common} />
-    case 'reasons':
-      return (
-        <MasterFormScreen
-          {...common}
-          title="Reasons Master"
-          recordType="reason"
-          codeField={null}
-          nameField="reason"
-          emptyForm={{ reason_type: '', reason: '', is_active: true }}
-          sections={[
-            {
-              icon: AlertTriangle,
-              title: '1. Reason',
-              width: 'full',
-              fields: [
-                { key: 'reason_type', label: 'Type', required: true, type: 'select', options: REASON_TYPES },
-                { key: 'reason', label: 'Reason', required: true },
-              ],
-            },
-          ]}
-          listColumns={[{ key: 'reason_type', label: 'Type' }, { key: 'reason', label: 'Reason' }, STATUS_COLUMN]}
-          searchFields={['reason_type', 'reason', 'status']}
-          api={reasonsApi}
-        />
-      )
     case 'employee':
       return (
         <MasterFormScreen

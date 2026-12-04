@@ -27,9 +27,10 @@ vi.mock('../../data/queries/views', () => ({
 }))
 vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud' }, { id: 'p2', part_no: 'PART-002', name: 'Pin' }]) } }))
 vi.mock('../../data/queries/vendors', () => ({ vendorsApi: { list: vi.fn().mockResolvedValue([{ id: 'v1', name: 'Shine Platers' }]) } }))
-vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'x1', reason_type: 'REJECTION', reason: 'Burr' }, { id: 'x2', reason_type: 'REJECTION', reason: 'Dent' }]) } }))
+vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'x1', reason_type: 'REJECTION', reason: 'Burr' }, { id: 'x2', reason_type: 'REJECTION', reason: 'Dent' }]) }, findOrCreateReason: vi.fn(async (name, type) => ({ id: 'new-reason', reason_type: type, reason: name, is_active: true })), withReason: (rows, r) => [...rows.filter((x) => x.id !== r.id), r] }))
 
 import FinalInspectionScreen from './FinalInspectionScreen'
+import * as reasonsQ from '../../data/queries/reasons'
 
 beforeEach(() => {
   q.listInspections.mockResolvedValue([{ id: 'i1', inspection_date: '2026-12-02', product_id: 'p1', receipt_id: 'r2', inspected_qty: 30, ok_qty: 27, rejected_qty: 3 }])
@@ -49,6 +50,20 @@ const type = (label, value) => fireEvent.change(screen.getByLabelText(label), { 
 const ready = () => screen.findByRole('region', { name: 'Inspection summary' })
 
 describe('FinalInspectionScreen', () => {
+  it('admin adds a split reason (type REJECTION); quality picks existing only', async () => {
+    render(<FinalInspectionScreen role="admin" />)
+    await ready()
+    fireEvent.click(screen.getByRole('button', { name: 'Add new rejection reason 1' }))
+    fireEvent.change(screen.getByLabelText('New Rejection reason 1'), { target: { value: 'Thread damage' } })
+    fireEvent.keyDown(screen.getByLabelText('New Rejection reason 1'), { key: 'Enter' })
+    await waitFor(() => expect(reasonsQ.findOrCreateReason).toHaveBeenCalledWith('Thread damage', 'REJECTION', expect.any(Array)))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Rejection reason 1' }).value).toBe('Thread damage'))
+    cleanup()
+    render(<FinalInspectionScreen role="quality" />)
+    await ready()
+    expect(screen.queryByRole('button', { name: 'Add new rejection reason 1' })).toBeNull()
+  })
+
   it('job-work product: only last-step receipts with qty left; available = good received - inspected', async () => {
     render(<FinalInspectionScreen role="quality" />)
     await ready()

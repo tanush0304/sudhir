@@ -28,10 +28,11 @@ vi.mock('../../data/queries/shifts', () => ({ shiftsApi: { list: vi.fn().mockRes
 vi.mock('../../data/queries/employees', () => ({ employeesApi: { list: vi.fn().mockResolvedValue([{ id: 'e1', code: 'E01', name: 'Ravi' }]) } }))
 vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud' }]) } }))
 vi.mock('../../data/queries/operations', () => ({ operationsApi: { list: vi.fn().mockResolvedValue([{ id: 'o1', name: 'Deburring' }, { id: 'o2', name: 'Marking' }]) } }))
-vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'REJECTION', reason: 'Burr' }]) } }))
+vi.mock('../../data/queries/reasons', () => ({ reasonsApi: { list: vi.fn().mockResolvedValue([{ id: 'r1', reason_type: 'REJECTION', reason: 'Burr' }]) }, findOrCreateReason: vi.fn(async (name, type) => ({ id: 'new-reason', reason_type: type, reason: name, is_active: true })), withReason: (rows, r) => [...rows.filter((x) => x.id !== r.id), r] }))
 
 import ManualOperationsScreen from './ManualOperationsScreen'
 import * as jw from '../../data/queries/jobWork'
+import * as reasonsQ from '../../data/queries/reasons'
 
 beforeEach(() => {
   q.listManualOpsFor.mockResolvedValue([])
@@ -51,6 +52,20 @@ async function pick(label, optionText, index = 0) {
 const ready = () => waitFor(() => expect(screen.getAllByLabelText('Qty done').length).toBeGreaterThan(0))
 
 describe('ManualOperationsScreen', () => {
+  it('admin adds a rejection reason from the row (type REJECTION); operator cannot', async () => {
+    render(<ManualOperationsScreen role="admin" />)
+    await ready()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Add new rejection reason' })[0])
+    fireEvent.change(screen.getByLabelText('New Rejection reason'), { target: { value: 'Chip' } })
+    fireEvent.keyDown(screen.getByLabelText('New Rejection reason'), { key: 'Enter' })
+    await waitFor(() => expect(reasonsQ.findOrCreateReason).toHaveBeenCalledWith('Chip', 'REJECTION', expect.any(Array)))
+    await waitFor(() => expect(screen.getAllByRole('combobox', { name: 'Rejection reason' })[0].value).toBe('Chip'))
+    cleanup()
+    render(<ManualOperationsScreen role="operator" />)
+    await ready()
+    expect(screen.queryByRole('button', { name: 'Add new rejection reason' })).toBeNull()
+  })
+
   it('fills the part name, saves the row for date + shift with entered_by', async () => {
     render(<ManualOperationsScreen role="operator" />)
     await ready()

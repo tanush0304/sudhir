@@ -9,7 +9,7 @@ import { shiftsApi } from '../../data/queries/shifts'
 import { employeesApi } from '../../data/queries/employees'
 import { productsApi } from '../../data/queries/products'
 import { operationsApi, findOrCreateOperation } from '../../data/queries/operations'
-import { reasonsApi } from '../../data/queries/reasons'
+import { reasonsApi, findOrCreateReason, withReason } from '../../data/queries/reasons'
 import { listManualOpsFor, insertManualOp, updateManualOp } from '../../data/queries/manualOperationLogs'
 import { getCurrentUserId } from '../../data/queries/currentUser'
 import { listAllRouteSteps, listProductionForStock, listManualForStock, listDispatches, listReceipts } from '../../data/queries/jobWork'
@@ -33,7 +33,7 @@ const HEADERS = ['Employee', 'Part No', 'Part Name', 'Operation', 'Step', 'Qty d
  * (demo UX: shift, employee, part no with part name filled in). */
 export default function ManualOperationsScreen({ role }) {
   const canWrite = canWriteModule('production', role)
-  const canAddOperation = canWriteModule('masters', role) // operations master is admin write (RLS)
+  const canAddOperation = canWriteModule('masters', role) // operations / reasons master: admin write (RLS)
   const [date, setDate] = useState(yesterdayISO)
   const [shiftId, setShiftId] = useState('')
   const [masters, setMasters] = useState(null) // { shifts, employees, products, operations, reasons }
@@ -118,6 +118,13 @@ export default function ManualOperationsScreen({ role }) {
     const op = await findOrCreateOperation(name, masters.operations)
     setMasters((m) => ({ ...m, operations: [...m.operations.filter((o) => o.id !== op.id), op].sort((a, b) => a.name.localeCompare(b.name)) }))
     edit(rowKey, 'operation_id', op.id)
+  }
+
+  // Add-new from a row's Rejection reason picker (type REJECTION), same pattern.
+  async function addReason(rowKey, name) {
+    const reason = await findOrCreateReason(name, 'REJECTION', masters.reasons)
+    setMasters((m) => ({ ...m, reasons: withReason(m.reasons, reason) }))
+    edit(rowKey, 'rejection_reason_id', reason.id)
   }
 
   function guardDiscard() {
@@ -290,7 +297,7 @@ export default function ManualOperationsScreen({ role }) {
                           <td className="px-1.5 py-1"><StepSelect route={lookups.routes.get(row.product_id)} value={row.step_no} disabled={ro} onChange={(v) => edit(row.key, 'step_no', v)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Qty done" type="number" min="0" className={NUM} value={row.qty_done} disabled={ro} onChange={(e) => edit(row.key, 'qty_done', e.target.value)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Rejected" type="number" min="0" className={NUM} value={row.rejected_qty} disabled={ro} onChange={(e) => edit(row.key, 'rejected_qty', e.target.value)} /></td>
-                          <td className="px-1.5 py-1"><SearchableSelect aria-label="Rejection reason" options={lookups.rejectionOptions} value={row.rejection_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'rejection_reason_id', e.target.value)} /></td>
+                          <td className="px-1.5 py-1"><SelectAddNew aria-label="Rejection reason" options={lookups.rejectionOptions} value={row.rejection_reason_id} disabled={ro} onChange={(e) => edit(row.key, 'rejection_reason_id', e.target.value)} onAdd={canAddOperation ? (name) => addReason(row.key, name) : undefined} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Hours" type="number" step="0.5" min="0" max="24" className={NUM} value={row.hours} disabled={ro} onChange={(e) => edit(row.key, 'hours', e.target.value)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Remarks" className={CELL} value={row.remarks} disabled={ro} onChange={(e) => edit(row.key, 'remarks', e.target.value)} /></td>
                         </tr>

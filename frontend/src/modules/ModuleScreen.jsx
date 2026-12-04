@@ -21,7 +21,7 @@ const RmMovementScreen = lazy(() => import('./stores/RmMovementScreen'))
 /** module key -> sub key -> ({ role }) => screen. Sub-screens not listed here are placeholders. */
 export const SCREENS = {
   masters: Object.fromEntries(
-    ['employee', 'shift', 'customer', 'supplier', 'vendor', 'job-work', 'machine', 'raw-material', 'product', 'cycle-time', 'reasons', 'users'].map((k) => [k, ({ role }) => <MastersModule activeTab={k} role={role} />])
+    ['employee', 'shift', 'customer', 'supplier', 'vendor', 'job-work', 'machine', 'raw-material', 'product', 'cycle-time', 'users'].map((k) => [k, ({ role }) => <MastersModule activeTab={k} role={role} />])
   ),
   'customer-order': {
     schedule: ({ role }) => <CustomerScheduleScreen role={role} />,
