@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Route, Plus, Trash2, Save, ArrowUp, ArrowDown } from 'lucide-react'
 import FormSection from '../../components/FormSection'
 import SearchableSelect from '../../components/SearchableSelect'
+import SelectAddNew from '../../components/SelectAddNew'
 import Banner from '../../components/Banner'
 import { listRouteSteps, createRouteStep, updateRouteStep, deleteRouteStep, reorderRouteSteps, listUsedStepNos } from '../../data/queries/products'
 import { dbErrorMessage } from '../../utils/dbErrors'
@@ -21,7 +22,7 @@ const sortRows = (rows) => [...rows].sort((a, b) => (Number(a.step_no) || 0) - (
  * -- untick Active to retire them. No rows = simple in-house product.
  */
 const withSaved = (r) => ({ ...r, saved: { step_no: r.step_no, step_type: r.step_type }, dirty: false })
-export default function RouteSection({ productId, canWrite, machineOptions, vendorOptions, operations = [], processes = [], number }) {
+export default function RouteSection({ productId, canWrite, machineOptions, vendorOptions, operations = [], processes = [], number, onAddOperation }) {
   const [steps, setSteps] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -162,7 +163,7 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
                     </select>
                   </td>
                   <td className="py-1 pr-2">
-                    <SearchableSelect aria-label="Operation" options={operationOptions(row.step_type, { operations, processes }, row.operation)} value={row.operation ?? ''} disabled={!canWrite || !row.step_type} onChange={(e) => edit(i, 'operation', e.target.value)} placeholder={row.step_type ? 'Select...' : 'Pick type first'} />
+                    <SelectAddNew aria-label="Operation" options={operationOptions(row.step_type, { operations, processes }, row.operation)} value={row.operation ?? ''} disabled={!canWrite || !row.step_type} onChange={(e) => edit(i, 'operation', e.target.value)} onAdd={onAddOperation && row.step_type && row.step_type !== 'JOBWORK' ? async (name) => edit(i, 'operation', await onAddOperation(name)) : undefined} placeholder={row.step_type ? 'Select...' : 'Pick type first'} />
                   </td>
                   <td className="py-1 pr-2">
                     {row.step_type === 'MACHINE' ? (

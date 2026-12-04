@@ -24,6 +24,7 @@ Table names are lowercase with spaces, so always double-quote them in SQL
 | `011_invoice_save.sql` | `create_invoice()` saves invoice header + lines + receipt sources in one transaction; triggers keep invoiced qty ≤ FI OK qty (per product and per receipt) |
 | `012_complaints.sql` | Trigger on `"customer complaints"`: complaint date ≥ invoice date, total complaint qty per invoice line ≤ line qty; private Storage bucket `complaint-attachments` + its policies |
 | `013_views.sql` | Read-only views (`security_invoker`): stage stock, FI / FG available, DC pending, lot alerts, and day-grain quality / downtime / invoiced figures for the Dashboard |
+| `014_masters_parity.sql` | Customer / Supplier / Vendor / Machine master fields to match the demo: new columns, Supplier Master, customer delivery addresses, vendor job work types, machine operations, format checks |
 
 Run each file once, in this order.
 
@@ -45,5 +46,5 @@ Roles: `admin`, `data_entry`, `stores`, `quality`, `accounts`, `operator`, `view
 
 ## New changes
 
-New changes go in `014_*.sql` onwards (one numbered file per change), run manually in the Supabase SQL Editor. Don't edit a file
+New changes go in `015_*.sql` onwards (one numbered file per change), run manually in the Supabase SQL Editor. Don't edit a file
 that has already been run — add a new one instead.

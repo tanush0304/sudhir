@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, Save } from 'lucide-react'
 import PageHeader from '../../components/PageHeader'
 import SearchableSelect from '../../components/SearchableSelect'
+import SelectAddNew from '../../components/SelectAddNew'
 import Banner from '../../components/Banner'
 import ConfirmDialog from '../../components/ConfirmDialog'
 import { shiftsApi } from '../../data/queries/shifts'
 import { employeesApi } from '../../data/queries/employees'
 import { productsApi } from '../../data/queries/products'
-import { operationsApi } from '../../data/queries/operations'
+import { operationsApi, findOrCreateOperation } from '../../data/queries/operations'
 import { reasonsApi } from '../../data/queries/reasons'
 import { listManualOpsFor, insertManualOp, updateManualOp } from '../../data/queries/manualOperationLogs'
 import { getCurrentUserId } from '../../data/queries/currentUser'
@@ -32,6 +33,7 @@ const HEADERS = ['Employee', 'Part No', 'Part Name', 'Operation', 'Step', 'Qty d
  * (demo UX: shift, employee, part no with part name filled in). */
 export default function ManualOperationsScreen({ role }) {
   const canWrite = canWriteModule('production', role)
+  const canAddOperation = canWriteModule('masters', role) // operations master is admin write (RLS)
   const [date, setDate] = useState(yesterdayISO)
   const [shiftId, setShiftId] = useState('')
   const [masters, setMasters] = useState(null) // { shifts, employees, products, operations, reasons }
@@ -110,6 +112,13 @@ export default function ManualOperationsScreen({ role }) {
       rejectionOptions: active(masters.reasons).filter((r) => r.reason_type === 'REJECTION').map((r) => ({ value: r.id, label: r.reason })),
     }
   }, [masters, shiftId])
+
+  // Add-new from a row's Operation picker: create (or reuse) the master row, add it to the list, pick it.
+  async function addOperation(rowKey, name) {
+    const op = await findOrCreateOperation(name, masters.operations)
+    setMasters((m) => ({ ...m, operations: [...m.operations.filter((o) => o.id !== op.id), op].sort((a, b) => a.name.localeCompare(b.name)) }))
+    edit(rowKey, 'operation_id', op.id)
+  }
 
   function guardDiscard() {
     return !dirty || window.confirm('You have unsaved changes. Discard them?')
@@ -277,7 +286,7 @@ export default function ManualOperationsScreen({ role }) {
                           </td>
                           <td className="px-1.5 py-1"><SearchableSelect aria-label="Part No" options={lookups.productOptions} value={row.product_id} disabled={ro} onChange={(e) => edit(row.key, 'product_id', e.target.value)} /></td>
                           <td className="truncate px-1.5 py-1 text-slate-700" data-testid="part-name">{lookups.productsById.get(row.product_id)?.name ?? ''}</td>
-                          <td className="px-1.5 py-1"><SearchableSelect aria-label="Operation" options={lookups.operationOptions} value={row.operation_id} disabled={ro} onChange={(e) => edit(row.key, 'operation_id', e.target.value)} /></td>
+                          <td className="px-1.5 py-1"><SelectAddNew aria-label="Operation" options={lookups.operationOptions} value={row.operation_id} disabled={ro} onChange={(e) => edit(row.key, 'operation_id', e.target.value)} onAdd={canAddOperation ? (name) => addOperation(row.key, name) : undefined} /></td>
                           <td className="px-1.5 py-1"><StepSelect route={lookups.routes.get(row.product_id)} value={row.step_no} disabled={ro} onChange={(v) => edit(row.key, 'step_no', v)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Qty done" type="number" min="0" className={NUM} value={row.qty_done} disabled={ro} onChange={(e) => edit(row.key, 'qty_done', e.target.value)} /></td>
                           <td className="px-1.5 py-1"><input aria-label="Rejected" type="number" min="0" className={NUM} value={row.rejected_qty} disabled={ro} onChange={(e) => edit(row.key, 'rejected_qty', e.target.value)} /></td>

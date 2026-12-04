@@ -8,7 +8,7 @@ import TimeInput12 from './TimeInput12'
 import SelectWithAddNew, { mergeOptions } from './SelectWithAddNew'
 import { exportToCsv, exportToPdf } from '../utils/exportUtils'
 import { withTypedFields, typedKeysFromFields, validatePhone, validateNumber } from '../utils/numericFields'
-import { trimTextFields, requiredMissing, codeTooLong, duplicateCodeError } from '../utils/masterValidation'
+import { trimTextFields, requiredMissing, codeTooLong, duplicateCodeError, checkFormat } from '../utils/masterValidation'
 import Banner from './Banner'
 import { FieldErrorProvider, useFieldError } from './FieldError'
 import { useDeleteConfirm, labelOf } from './ConfirmDialog'
@@ -51,6 +51,14 @@ const WIDTH_CLASS = {
  *   saved), readOnly (shown, never
  *   edited or saved), options as a function (form) => options (e.g. products
  *   of the picked customer). Only section field keys (minus readOnly) are saved.
+ * Field format: 'gstin' | 'pan' | 'pincode' | 'email' | 'ifsc' -- checked
+ *   (and normalized, e.g. upper-cased) only when not blank.
+ * Field lockOnEdit: editable on New only (e.g. the code).
+ * Section render({ extra, setExtra, readOnly, form, mode }) instead of
+ *   fields: a custom card body (e.g. a multi-select of a link table).
+ * Extra state for such sections: emptyExtra, loadExtra(row) -> Promise<extra>
+ *   (on row click), saveExtra(savedRow, extra) (after the row's own save,
+ *   before the list reloads).
  * validateExtra(cleaned, { mode, records }): extra check after the built-in
  *   ones -> { error, field } or null.
  * filterRecords(rows) + listFilters (node): extra list filters, shown above the
@@ -74,6 +82,9 @@ export default function MasterFormScreen({
   listFilters,
   canWrite = true,
   allowCreate = true,
+  emptyExtra = null,
+  loadExtra,
+  saveExtra,
   renderAfterSections, // optional ({ form, mode, nextNumber }) => extra card(s) under the sections (own save); nextNumber = sections.length + 1
 }) {
   const [records, setRecords] = useState([])
@@ -85,10 +96,12 @@ export default function MasterFormScreen({
   const [mode, setMode] = useState('new') // 'new' | 'edit' | 'view'
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState(null)
+  const [extra, setExtra] = useState(emptyExtra)
   const fieldError = useFieldError(saveError, setSaveError)
 
   useEffect(() => {
     setForm(emptyForm)
+    setExtra(emptyExtra)
     setMode('new')
     refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,12 +125,14 @@ export default function MasterFormScreen({
 
   function handleNew() {
     setForm(emptyForm)
+    setExtra(emptyExtra)
     setMode('new')
     setSaveError(null)
   }
 
   function handleClear() {
     setForm(emptyForm)
+    setExtra(emptyExtra)
     setMode('new')
     setSaveError(null)
   }
@@ -126,6 +141,12 @@ export default function MasterFormScreen({
     setForm({ ...emptyForm, ...row })
     setMode('view')
     setSaveError(null)
+    if (loadExtra) {
+      setExtra(emptyExtra)
+      loadExtra(row)
+        .then((x) => setExtra(x))
+        .catch((e) => setSaveError(dbErrorMessage(e)))
+    }
   }
 
   function handleEdit() {
@@ -151,6 +172,11 @@ export default function MasterFormScreen({
         if (error) return { error, field: f.key }
         cleaned[f.key] = value
       }
+      if (f.format) {
+        const { value, error } = checkFormat(f.format, cleaned[f.key], f.label)
+        if (error) return { error, field: f.key }
+        cleaned[f.key] = value
+      }
       if (f.number) {
         const error = validateNumber(cleaned[f.key], { label: f.label, required: f.required, ...f.number })
         if (error) return { error, field: f.key }
@@ -162,7 +188,7 @@ export default function MasterFormScreen({
   }
 
   async function handleSave() {
-    const fields = sections.flatMap((s) => s.fields)
+    const fields = sections.flatMap((s) => s.fields ?? [])
     const { error, field, cleaned } = validate(fields)
     if (error) {
       fieldError.fail(field, error)
@@ -188,6 +214,7 @@ export default function MasterFormScreen({
       } else {
         saved = await api.create(payload)
       }
+      if (saveExtra) await saveExtra(saved && typeof saved === 'object' ? saved : { ...payload, [pkField]: form[pkField] }, extra)
       await refresh()
       if (saved && typeof saved === 'object') setForm({ ...emptyForm, ...saved })
       setMode('view')
@@ -286,7 +313,8 @@ export default function MasterFormScreen({
               subtitle={section.subtitle}
               columns={section.columns ?? 2}
             >
-              {section.fields.map((f) => ({ ...f, options: typeof f.options === 'function' ? f.options(form) : f.options })).map((f) => (
+              {section.render?.({ extra, setExtra, readOnly: readOnly || !canWrite, form, mode })}
+              {(section.fields ?? []).map((f) => ({ ...f, options: typeof f.options === 'function' ? f.options(form) : f.options })).map((f) => (
                 <Field key={f.key} name={f.key} label={f.label} required={f.required} width={f.width ?? (f.colSpan ? 'long' : 'medium')} className={f.fullWidth ? 'basis-full' : ''}>
                   {f.type === 'display' ? (
                     <AutoFillBox value={f.value?.(form)} unit={f.unit} />

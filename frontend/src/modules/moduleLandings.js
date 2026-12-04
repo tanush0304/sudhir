@@ -12,6 +12,7 @@ import {
   Handshake,
   ListChecks,
   MessageSquareWarning,
+  PackageOpen,
   ShieldCheck,
   Truck,
   Timer,
@@ -25,7 +26,7 @@ import { moduleTheme, rotatedTheme } from '../theme/moduleTheme'
 
 // Icon per landing tile; labels and descriptions come from NAV_ITEMS.
 const TILE_ICONS = {
-  masters: { employee: Users, shift: Clock, operations: Hammer, customer: UsersRound, vendor: Handshake, 'job-work': Cog, machine: Factory, product: Box, 'cycle-time': Timer, reasons: TriangleAlert, users: UserCog },
+  masters: { employee: Users, shift: Clock, customer: UsersRound, supplier: PackageOpen, vendor: Handshake, 'job-work': Cog, machine: Factory, product: Box, 'cycle-time': Timer, reasons: TriangleAlert, users: UserCog },
   'customer-order': { schedule: FileSpreadsheet, 'po-summary': ClipboardList },
   production: { 'production-data-entry': ListChecks, 'manual-operations': Hammer },
   'job-order': { dispatch: Truck, receipt: Download },

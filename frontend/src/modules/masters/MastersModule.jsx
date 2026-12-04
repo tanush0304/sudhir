@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Building2, Truck, Package, Cog, AlertTriangle, Users, UserCog, Timer, Clock, Hammer } from 'lucide-react'
+import { Package, Cog, AlertTriangle, Users, UserCog, Timer, Clock } from 'lucide-react'
 import MasterFormScreen from '../../components/MasterFormScreen'
 import ComingSoon from '../../components/ComingSoon'
 import { customersApi } from '../../data/queries/customers'
@@ -11,11 +11,12 @@ import { employeesApi } from '../../data/queries/employees'
 import { jobWorkMasterApi } from '../../data/queries/jobWorkMaster'
 import { cycleTimesApi } from '../../data/queries/cycleTimes'
 import { shiftsApi } from '../../data/queries/shifts'
-import { operationsApi } from '../../data/queries/operations'
+import { operationsApi, findOrCreateOperation } from '../../data/queries/operations'
 import { appUsersApi } from '../../data/queries/appUsers'
 import { NAV_ITEMS, ROLES, canSeeSubItem, canWrite as canWriteModule } from '../../utils/constants'
 import { YES_NO_OPTIONS } from '../../utils/numericFields'
 import RouteSection from './RouteSection'
+import { CustomersScreen, SuppliersScreen, VendorsScreen, MachinesScreen } from './PartyMasters'
 import { toOptions } from '../../utils/masterOptions'
 
 
@@ -49,60 +50,11 @@ export default function MastersModule({ activeTab, role }) {
   const common = { pkField: 'id', canWrite, exportFilename: `${activeTab}.csv` }
   switch (activeTab) {
     case 'customer':
-      return (
-        <MasterFormScreen
-          {...common}
-          title="Customer Master"
-          recordType="customer"
-          codeField="code"
-          nameField="name"
-          emptyForm={{ code: '', name: '', gst_no: '', address: '', is_active: true }}
-          sections={[
-            {
-              icon: Building2,
-              title: '1. Customer Details',
-              width: 'full',
-              columns: 2,
-              fields: [
-                { key: 'code', label: 'Code', required: true },
-                { key: 'name', label: 'Name', required: true },
-                { key: 'gst_no', label: 'GST No' },
-                { key: 'address', label: 'Address', colSpan: true },
-              ],
-            },
-          ]}
-          listColumns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name' }, { key: 'gst_no', label: 'GST No' }, { key: 'address', label: 'Address' }, STATUS_COLUMN]}
-          searchFields={['code', 'name', 'gst_no', 'status']}
-          api={customersApi}
-        />
-      )
+      return <CustomersScreen common={common} canWrite={canWrite} />
+    case 'supplier':
+      return <SuppliersScreen common={common} />
     case 'vendor':
-      return (
-        <MasterFormScreen
-          {...common}
-          title="Vendor Master"
-          recordType="vendor"
-          codeField={null}
-          nameField="name"
-          emptyForm={{ name: '', process: '', gst_no: '', address: '', is_active: true }}
-          sections={[
-            {
-              icon: Truck,
-              title: '1. Vendor Details',
-              width: 'full',
-              fields: [
-                { key: 'name', label: 'Name', required: true },
-                { key: 'process', label: 'Process' },
-                { key: 'gst_no', label: 'GST No' },
-                { key: 'address', label: 'Address', colSpan: true },
-              ],
-            },
-          ]}
-          listColumns={[{ key: 'name', label: 'Name' }, { key: 'process', label: 'Process' }, { key: 'gst_no', label: 'GST No' }, STATUS_COLUMN]}
-          searchFields={['name', 'process', 'gst_no', 'status']}
-          api={vendorsApi}
-        />
-      )
+      return <VendorsScreen common={common} />
     case 'job-work':
       return (
         <MasterFormScreen
@@ -162,32 +114,6 @@ export default function MastersModule({ activeTab, role }) {
           listColumns={[{ key: 'name', label: 'Shift' }, { key: 'start_time', label: 'Start' }, { key: 'end_time', label: 'End' }, { key: 'regular_hours', label: 'Regular Hours' }, STATUS_COLUMN]}
           searchFields={['name', 'status']}
           api={shiftsApi}
-        />
-      )
-    case 'operations':
-      return (
-        <MasterFormScreen
-          {...common}
-          title="Operations Master"
-          subtitle="Machine and manual operations used on product routes and in Manual Operations"
-          recordType="operation"
-          codeField="name"
-          nameField="name"
-          emptyForm={{ name: '', description: '', is_active: true }}
-          sections={[
-            {
-              icon: Hammer,
-              title: '1. Operation',
-              width: 'full',
-              fields: [
-                { key: 'name', label: 'Operation', required: true },
-                { key: 'description', label: 'Description', colSpan: true },
-              ],
-            },
-          ]}
-          listColumns={[{ key: 'name', label: 'Operation' }, { key: 'description', label: 'Description' }, STATUS_COLUMN]}
-          searchFields={['name', 'description', 'status']}
-          api={operationsApi}
         />
       )
     case 'product':
@@ -299,20 +225,28 @@ function useProcesses() {
   return processes
 }
 
-/** Active operation names (from "operations master") for MACHINE / MANUAL route steps. */
-function useOperationNames() {
-  const [names, setNames] = useState([])
+/** Operations master rows; active names feed MACHINE / MANUAL route steps. */
+function useOperations() {
+  const [rows, setRows] = useState([])
+  const reload = () => operationsApi.list().then(setRows).catch(() => setRows([]))
   useEffect(() => {
     let cancelled = false
     operationsApi
       .list()
-      .then((rows) => !cancelled && setNames(rows.filter((r) => r.is_active !== false).map((r) => r.name)))
-      .catch(() => !cancelled && setNames([]))
+      .then((r) => !cancelled && setRows(r))
+      .catch(() => !cancelled && setRows([]))
     return () => {
       cancelled = true
     }
   }, [])
-  return names
+  const names = rows.filter((r) => r.is_active !== false).map((r) => r.name)
+  // Add-new from the route step picker: creates the master row, returns its name.
+  const add = async (name) => {
+    const row = await findOrCreateOperation(name, rows)
+    await reload()
+    return row.name
+  }
+  return { names, add }
 }
 
 function ProductsScreen({ common, canWrite }) {
@@ -320,7 +254,7 @@ function ProductsScreen({ common, canWrite }) {
   const vendorOptions = useOptions(vendorsApi, null)
   const machineOptions = useOptions(machinesApi, 'code')
   const processes = useProcesses()
-  const operations = useOperationNames()
+  const operations = useOperations()
   return (
     <MasterFormScreen
       {...common}
@@ -361,38 +295,8 @@ function ProductsScreen({ common, canWrite }) {
       searchFields={['part_no', 'name', 'customer_label', 'raw_material', 'status']}
       api={productsApi}
       renderAfterSections={({ form, nextNumber }) => (
-        <RouteSection productId={form.id || null} canWrite={canWrite} machineOptions={machineOptions} vendorOptions={vendorOptions} operations={operations} processes={processes} number={nextNumber} />
+        <RouteSection productId={form.id || null} canWrite={canWrite} machineOptions={machineOptions} vendorOptions={vendorOptions} operations={operations.names} onAddOperation={canWrite ? operations.add : undefined} processes={processes} number={nextNumber} />
       )}
-    />
-  )
-}
-
-function MachinesScreen({ common }) {
-  const productOptions = useOptions(productsApi, 'part_no')
-  return (
-    <MasterFormScreen
-      {...common}
-      title="Machine Master"
-      recordType="machine"
-      codeField="code"
-      nameField="name"
-      emptyForm={{ code: '', name: '', machine_type: '', default_product_id: '', is_active: true }}
-      sections={[
-        {
-          icon: Cog,
-          title: '1. Machine Details',
-          width: 'full',
-          fields: [
-            { key: 'code', label: 'Code', required: true },
-            { key: 'name', label: 'Name' },
-            { key: 'machine_type', label: 'Machine Type', type: 'addNew', options: ['CNC', 'VMC', 'Sliding head', 'Milling'] },
-            { key: 'default_product_id', label: 'Default Product', type: 'searchSelect', options: productOptions },
-          ],
-        },
-      ]}
-      listColumns={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name' }, { key: 'machine_type', label: 'Type' }, { key: 'default_product_label', label: 'Default Product' }, STATUS_COLUMN]}
-      searchFields={['code', 'name', 'machine_type', 'default_product_label', 'status']}
-      api={machinesApi}
     />
   )
 }

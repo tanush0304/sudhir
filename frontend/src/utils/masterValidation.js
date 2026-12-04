@@ -35,6 +35,47 @@ export function duplicateCodeError(code, existingCodes) {
   return hit !== undefined ? `${String(hit).trim()} already exists.` : null
 }
 
+// Format rules for optional identifier fields (same patterns as the DB
+// checks in sql/014_masters_parity.sql). Checked only when not blank.
+export const FORMATS = {
+  gstin: {
+    pattern: /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/,
+    normalize: (v) => v.replace(/\s/g, '').toUpperCase(),
+    message: (label) => `${label}: enter a valid 15-character GSTIN (e.g. 33AAAAA0000A1Z5).`,
+  },
+  pan: {
+    pattern: /^[A-Z]{5}[0-9]{4}[A-Z]$/,
+    normalize: (v) => v.replace(/\s/g, '').toUpperCase(),
+    message: (label) => `${label}: enter a valid 10-character PAN (e.g. ABCDE1234F).`,
+  },
+  pincode: {
+    pattern: /^[0-9]{6}$/,
+    normalize: (v) => v.replace(/\s/g, ''),
+    message: (label) => `${label} must be 6 digits.`,
+  },
+  email: {
+    pattern: /^[^@\s]+@[^@\s]+\.[^@\s]+$/,
+    normalize: (v) => v.trim(),
+    message: (label) => `${label}: enter a valid email address.`,
+  },
+  ifsc: {
+    pattern: /^[A-Z]{4}0[A-Z0-9]{6}$/,
+    normalize: (v) => v.replace(/\s/g, '').toUpperCase(),
+    message: (label) => `${label}: enter a valid 11-character IFSC (e.g. SBIN0001234).`,
+  },
+}
+
+/** Check one optional formatted value: { value (normalized), error }.
+ * Blank is fine (required is checked separately). */
+export function checkFormat(kind, raw, label = 'Value') {
+  const rule = FORMATS[kind]
+  if (!rule) throw new Error(`Unknown format ${kind}`)
+  const text = String(raw ?? '').trim()
+  if (!text) return { value: '', error: null }
+  const value = rule.normalize(text)
+  return { value, error: rule.pattern.test(value) ? null : rule.message(label) }
+}
+
 /**
  * One-stop check for a hand-written master's Save:
  *   form, mode ('new' | 'edit'), records (loaded list),

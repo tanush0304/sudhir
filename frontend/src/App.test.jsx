@@ -58,8 +58,8 @@ describe('App shell', () => {
     expect(within(nav).getByRole('button', { name: 'Open Masters' }).getAttribute('aria-current')).toBe('page')
     expect(screen.getByText('Test Admin')).toBeTruthy()
     expect(tileNames()).toEqual([
-      'Open Employee Master', 'Open Shift Master', 'Open Customer Master', 'Open Vendor Master', 'Open Job Work Master',
-      'Open Operations Master', 'Open Machine Master', 'Open Product Master', 'Open Cycle Time Master', 'Open Reasons Master', 'Open User Management',
+      'Open Employee Master', 'Open Shift Master', 'Open Customer Master', 'Open Supplier Master', 'Open Vendor Master', 'Open Job Work Master',
+      'Open Machine Master', 'Open Product Master', 'Open Cycle Time Master', 'Open Reasons Master', 'Open User Management',
     ])
   })
 
