@@ -20,7 +20,7 @@ import { dbErrorMessage } from '../../utils/dbErrors'
 import { exportToCsv, exportToPdf } from '../../utils/exportUtils'
 import { todayISO } from '../../utils/dates'
 import { toOptions } from '../../utils/masterOptions'
-import { nextDocNo, stockMap, checkReceipt, checkIssue, toReceiptPayload, toIssuePayload, filterMovements } from './rmRules'
+import { RM_STOCK_CHANGED, nextDocNo, stockMap, checkReceipt, checkIssue, toReceiptPayload, toIssuePayload, filterMovements } from './rmRules'
 
 // Stores → Raw Material Receipt (GRN) / Raw Material Issue (sql/015). Layout
 // after the demo's RM store screen: numbered details section, the RM's stock,
@@ -106,7 +106,7 @@ export function RmStockPanel({ stockRows, selectedId, onPick }) {
         <h2 className="text-sm font-semibold text-brandnavy">Raw material stock</h2>
         <span className="text-xs text-slate-500">Balance = opening + received − issued</span>
         <label className="ml-auto flex items-center gap-1.5 text-xs text-slate-700">
-          <input type="checkbox" checked={belowOnly} onChange={(e) => setBelowOnly(e.target.checked)} /> Below min only
+          <input type="checkbox" checked={belowOnly} onChange={(e) => setBelowOnly(e.target.checked)} /> Below minimum only
         </label>
       </div>
       <div className="max-h-56 overflow-auto">
@@ -120,7 +120,7 @@ export function RmStockPanel({ stockRows, selectedId, onPick }) {
               <th className="px-3 py-1 text-right">Received</th>
               <th className="px-3 py-1 text-right">Issued</th>
               <th className="px-3 py-1 text-right">Balance</th>
-              <th className="px-3 py-1 text-right">Min</th>
+              <th className="px-3 py-1 text-right">Minimum Stock Qty</th>
               <th className="px-3 py-1">Stock</th>
             </tr>
           </thead>
@@ -135,7 +135,7 @@ export function RmStockPanel({ stockRows, selectedId, onPick }) {
                 <td className="px-3 py-1 text-right tabular-nums">{fmt(s.issued)}</td>
                 <td className="px-3 py-1 text-right font-semibold tabular-nums">{fmt(s.balance)}</td>
                 <td className="px-3 py-1 text-right tabular-nums">{fmt(s.min_stock)}</td>
-                <td className="px-3 py-1">{s.below_min ? <StatusPill status="Below min" /> : ''}</td>
+                <td className="px-3 py-1">{s.below_min ? <StatusPill status="Below minimum" /> : ''}</td>
               </tr>
             ))}
             {rows.length === 0 && (
@@ -254,6 +254,7 @@ export default function RmMovementScreen({ kind, role }) {
     try {
       if (kind === 'receipt') await createRmReceipt(toReceiptPayload(shownForm))
       else await createRmIssue(toIssuePayload(shownForm))
+      window.dispatchEvent(new Event(RM_STOCK_CHANGED))
       await reload()
       const no = docNo.trim()
       startNew()

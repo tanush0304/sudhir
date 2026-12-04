@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NAV_ITEMS, canWrite, visibleSubItems, subItemLabel } from '../utils/constants'
+import { NAV_ITEMS, canSeeReorderAlerts, canWrite, visibleSubItems, subItemLabel } from '../utils/constants'
 import { landingTiles } from './moduleLandings'
 import { SCREENS } from './ModuleScreen'
 import { MODULE_THEME } from '../theme/moduleTheme'
@@ -17,7 +17,7 @@ describe('navigation (demo order and naming)', () => {
     expect(subs('job-order')).toEqual(['Despatch', 'Receipt'])
     expect(subs('quality')).toEqual(['Final Inspection', 'Customer Complaint'])
     expect(subs('stores')).toEqual(['Raw Material Receipt', 'Raw Material Issue', 'Finished Goods Despatch'])
-    expect(subs('dashboard')).toEqual(['Dashboard'])
+    expect(subs('dashboard')).toEqual(['Dashboard', 'RM Re-order Report'])
   })
   it('every module has a colour and every landing tile an icon', () => {
     for (const m of NAV_ITEMS) {
@@ -38,7 +38,7 @@ describe('navigation (demo order and naming)', () => {
     expect(Object.keys(SCREENS['job-order'])).toEqual(['dispatch', 'receipt'])
     expect(Object.keys(SCREENS.quality)).toEqual(['inspection', 'complaint'])
     expect(Object.keys(SCREENS.stores)).toEqual(['rm-receipt', 'rm-issue', 'fg-despatch'])
-    expect(Object.keys(SCREENS.dashboard)).toEqual(['dashboard'])
+    expect(Object.keys(SCREENS.dashboard)).toEqual(['dashboard', 'rm-reorder'])
     expect(subItemLabel('job-order', 'dispatch')).toBe('Despatch')
   })
 })
@@ -61,6 +61,10 @@ describe('roles', () => {
     expect(subWriters('fg-despatch')).toEqual(['admin', 'stores', 'accounts'])
     expect(canWrite('masters', 'stores', 'raw-material')).toBe(false)
     expect(canWrite('masters', 'admin', 'raw-material')).toBe(true)
+  })
+  it('re-order bell: admin + stores only; the report is read-only for all', () => {
+    expect(['admin', 'data_entry', 'stores', 'quality', 'accounts', 'operator', 'viewer'].filter(canSeeReorderAlerts)).toEqual(['admin', 'stores'])
+    expect(canWrite('dashboard', 'admin', 'rm-reorder')).toBe(false)
   })
   it('old module keys no longer grant anything', () => {
     expect(canWrite('production-log', 'admin')).toBe(false)

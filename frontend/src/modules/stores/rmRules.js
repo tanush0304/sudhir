@@ -54,6 +54,27 @@ export function lowStockRows(stockRows) {
     .sort((a, b) => b.shortfall - a.shortfall || String(a.rm_code).localeCompare(String(b.rm_code)))
 }
 
+/** RM Re-order Report rows (v_rm_stock): status Below minimum (closing <
+ * minimum, strictly -- as v_rm_stock.below_min), OK, or No minimum;
+ * shortfall = minimum − closing when below, else null. Active RMs unless
+ * includeInactive; below-minimum only unless belowOnly is false. Biggest
+ * shortfall first, then RM code. */
+export function reorderRows(stockRows, { belowOnly = true, includeInactive = false, search = '' } = {}) {
+  const q = norm(search)
+  return [...stockMap(stockRows).values()]
+    .filter((s) => includeInactive || s.is_active !== false)
+    .map((s) => {
+      const status = s.min_stock === null ? 'No minimum' : s.below_min ? 'Below minimum' : 'OK'
+      return { ...s, status, shortfall: status === 'Below minimum' ? (milli(s.min_stock) - milli(s.balance)) / 1000 : null }
+    })
+    .filter((s) => !belowOnly || s.status === 'Below minimum')
+    .filter((s) => !q || norm(s.rm_code).includes(q) || norm(s.name).includes(q))
+    .sort((a, b) => (b.shortfall ?? -Infinity) - (a.shortfall ?? -Infinity) || String(a.rm_code).localeCompare(String(b.rm_code)))
+}
+
+/** Event the Stores screens fire after a GRN / issue is saved (the header bell refreshes). */
+export const RM_STOCK_CHANGED = 'rm-stock-changed'
+
 /** Shared checks of a GRN / issue form -> [{ field, message }] (first = shown). */
 function checkCommon(form, { noKey, noLabel, dateKey, existingNos, materialsById, today }) {
   const errors = []
@@ -144,7 +165,7 @@ export function rawMaterialError(cleaned, { mode, records }) {
   const inner = cleaned.inner_dia_mm === '' || cleaned.inner_dia_mm == null ? null : Number(cleaned.inner_dia_mm)
   if (inner !== null && dia === null) return { error: 'Enter Dia / A/F before Inner Dia.', field: 'dia_mm' }
   if (inner !== null && inner >= dia) return { error: 'Inner Dia must be less than Dia / A/F.', field: 'inner_dia_mm' }
-  for (const [key, label] of [['opening_stock', 'Opening Stock'], ['min_stock', 'Min Stock']]) {
+  for (const [key, label] of [['opening_stock', 'Opening Stock'], ['min_stock', 'Minimum Stock Quantity']]) {
     if (String(cleaned[key] ?? '').trim() && !/^\s*\d*(\.\d{1,3})?\s*$/.test(String(cleaned[key]))) return { error: `${label} can have at most 3 decimals.`, field: key }
   }
   if (mode === 'edit') {

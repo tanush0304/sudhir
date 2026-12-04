@@ -12,6 +12,8 @@ import { PageHeaderBandProvider } from './components/PageHeader'
 import { getMyAppUser, hasAppAccess } from './data/queries/appUsers'
 import { NAV_ITEMS, subItemLabel, visibleSubItems } from './utils/constants'
 import { authTransition } from './utils/authTransition'
+import ReorderBell from './components/ReorderBell'
+import { useReorderAlerts } from './hooks/useReorderAlerts'
 
 function App() {
   const [session, setSession] = useState(undefined) // undefined = still checking, null = signed out
@@ -21,6 +23,8 @@ function App() {
   const [activeKey, setActiveKey] = useState('masters')
   const [activeSubKey, setActiveSubKey] = useState(null)
   const [showMainMenu, setShowMainMenu] = useState(true)
+  // Header re-order bell (admin + stores): refreshes on login, every 5 min and on every screen change.
+  const reorder = useReorderAlerts(appUser?.role, `${showMainMenu}/${activeKey}/${activeSubKey ?? ''}`)
 
   // Id of the signed-in user the current screen belongs to; see authTransition.
   const userIdRef = useRef(null)
@@ -93,8 +97,10 @@ function App() {
   const role = appUser.role
   const signOut = () => supabase.auth.signOut()
 
+  const bell = reorder.enabled ? <ReorderBell rows={reorder.rows} error={reorder.error} onOpenReport={() => handleSelectSub('dashboard', 'rm-reorder')} /> : null
+
   if (showMainMenu) {
-    return <MainMenu role={role} onNavigate={handleSelect} onSignOut={signOut} />
+    return <MainMenu role={role} onNavigate={handleSelect} onSignOut={signOut} headerRight={bell} />
   }
 
   const module = NAV_ITEMS.find((item) => item.key === activeKey) ?? NAV_ITEMS[0]
@@ -113,7 +119,7 @@ function App() {
         role={role}
       />
       <ModuleThemeProvider module={module.key}>
-        <PageHeaderBandProvider breadcrumb={headerBreadcrumb(module.key, activeSubKey, () => handleSelect(module.key))}>
+        <PageHeaderBandProvider breadcrumb={headerBreadcrumb(module.key, activeSubKey, () => handleSelect(module.key))} headerRight={bell}>
           {/* min-w-0 lets every screen shrink to the space beside the sidebar. */}
           <div className="bg-page flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <ModuleErrorBoundary key={`${module.key}/${activeSubKey ?? ''}`} title={subItemLabel(module.key, activeSubKey) || module.label}>

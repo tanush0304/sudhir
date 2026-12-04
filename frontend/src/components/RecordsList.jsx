@@ -46,8 +46,10 @@ export default function RecordsList({
   searchPlaceholder = 'Search in list...',
   // Extra classes per row's cells (e.g. strike-through on a VOID row).
   rowClassName,
+  // Reports open with every row shown; entry screens start collapsed.
+  defaultExpanded = false,
 }) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(defaultExpanded)
   const [sort, setSort] = useState(null) // { key, dir: 1 | -1 }
 
   const sortedRows = useMemo(() => sortRows(rows, columns, sort), [rows, columns, sort])

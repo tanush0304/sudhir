@@ -331,7 +331,7 @@ export default function DashboardScreen() {
                   { key: 'rm_code', label: 'RM Code' },
                   { key: 'name', label: 'Name' },
                   { key: 'balance', label: 'Balance', right: true, render: (r) => formatQty(r.balance) },
-                  { key: 'min_stock', label: 'Min', right: true, render: (r) => formatQty(r.min_stock) },
+                  { key: 'min_stock', label: 'Minimum Stock Qty', right: true, render: (r) => formatQty(r.min_stock) },
                   { key: 'shortfall', label: 'Shortfall', right: true, render: (r) => formatQty(r.shortfall) },
                   { key: 'uom', label: 'UoM' },
                 ]}

@@ -20,15 +20,16 @@ const DESCRIPTIONS = {
   production: 'Record daily production, rejections and downtime.',
   'job-order': 'Manage jobwork despatch and receipts.',
   quality: 'Final inspection and customer complaints.',
-  stores: 'Finished goods despatch and invoices.',
-  dashboard: 'Get real-time insights across operations.',
+  stores: 'Raw material receipt and issue, finished goods despatch.',
+  dashboard: 'Dashboard and the RM re-order report.',
 }
 
-export default function MainMenu({ onNavigate, onSignOut }) {
+export default function MainMenu({ onNavigate, onSignOut, headerRight }) {
   return (
     <main className="bg-page flex min-h-screen flex-col text-[#1D2B3B]">
       <AppBar compactLogo>
         <div className="flex shrink-0 items-center gap-3 pr-4 sm:gap-5 sm:pr-6">
+          {headerRight}
           <nav aria-label="Main navigation" className="hidden sm:block">
             <button type="button" aria-current="page" className="inline-flex items-center gap-2 rounded-md border-b-2 border-[#1E4C8A] px-2 py-2 text-sm font-semibold text-[#1E4C8A]">
               <House size={17} aria-hidden="true" /> Home

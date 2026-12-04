@@ -57,7 +57,7 @@ export const RM_SECTIONS = [
       { key: 'uom', label: 'Unit of Measurement', required: true, type: 'addNew', options: UOMS },
       { key: 'rm_source', label: 'RM Source', type: 'select', options: RM_SOURCES },
       { key: 'opening_stock', label: 'Opening Stock', type: 'number', number: NON_NEGATIVE },
-      { key: 'min_stock', label: 'Min Stock', type: 'number', number: NON_NEGATIVE },
+      { key: 'min_stock', label: 'Minimum Stock Quantity', type: 'number', number: NON_NEGATIVE },
     ],
   },
 ]
@@ -74,7 +74,7 @@ export const RM_LIST_COLUMNS = [
   { key: 'received', label: 'Receipts' },
   { key: 'issued', label: 'Issued' },
   { key: 'balance', label: 'Closing Stock' },
-  { key: 'min_stock', label: 'Min Stock' },
+  { key: 'min_stock', label: 'Minimum Stock Quantity' },
   { key: 'stock_status', label: 'Stock', type: 'status' },
   STATUS_COLUMN,
 ]
@@ -156,7 +156,7 @@ const api = {
       received: fmt(r.received),
       issued: fmt(r.issued),
       balance: fmt(r.balance),
-      stock_status: r.below_min ? 'Below min' : '',
+      stock_status: r.below_min ? 'Below minimum' : '',
     })),
 }
 

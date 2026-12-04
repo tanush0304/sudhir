@@ -50,7 +50,7 @@ describe('RmMovementScreen – issue', () => {
     expect(screen.getByLabelText('Issue No').value).toBe('ISS-0004')
     const panel = screen.getByRole('region', { name: 'Raw material stock' })
     expect(panel.textContent).toContain('EN8-D50')
-    expect(panel.textContent).toContain('Below min')
+    expect(panel.textContent).toContain('Below minimum')
     expect(panel.textContent).not.toContain('OLD-1') // inactive
   })
 

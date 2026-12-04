@@ -9,8 +9,9 @@ import { useModuleTheme } from './ModuleTheme'
 //   [{ label, onClick? }, ...] -- items with onClick render as links.
 const PageHeaderBandContext = createContext(null)
 
-export function PageHeaderBandProvider({ breadcrumb, children }) {
-  return <PageHeaderBandContext.Provider value={{ breadcrumb }}>{children}</PageHeaderBandContext.Provider>
+// headerRight: node shown at the right of every screen's app bar (e.g. the re-order bell).
+export function PageHeaderBandProvider({ breadcrumb, headerRight, children }) {
+  return <PageHeaderBandContext.Provider value={{ breadcrumb, headerRight }}>{children}</PageHeaderBandContext.Provider>
 }
 
 // Pragati & Unnati logo, the header's left block. Shared with Main Menu so
@@ -62,7 +63,7 @@ export function AppBar({ children, compactLogo = false, title = 'Data Management
 // `size="lg"` for landings. On a landing whose title is just the module
 // name, the title is dropped (the app bar already shows it) and only the
 // subtitle stays.
-function BandHeader({ title, subtitle, breadcrumb, size }) {
+function BandHeader({ title, subtitle, breadcrumb, headerRight, size }) {
   const theme = useModuleTheme()
   const sub = subtitle ? subtitle.split('|').map((t) => t.trim()).filter(Boolean).join(' · ') : ''
   const lg = size === 'lg'
@@ -70,6 +71,7 @@ function BandHeader({ title, subtitle, breadcrumb, size }) {
   return (
     <div className="shrink-0">
       <AppBar compactLogo title={theme.moduleName || undefined} titleColor={theme.moduleName ? theme.title : undefined}>
+        {headerRight}
       </AppBar>
       {breadcrumb?.length > 0 && (
         <nav aria-label="Breadcrumb" className="flex items-center gap-1 border-b border-slate-200/80 bg-white/70 px-4 py-1.5 text-[12px] text-slate-700 sm:px-6">
@@ -112,5 +114,5 @@ function BandHeader({ title, subtitle, breadcrumb, size }) {
 // breadcrumb row replaces it.
 export default function PageHeader({ title, subtitle, size }) {
   const band = useContext(PageHeaderBandContext)
-  return <BandHeader title={title} subtitle={subtitle} breadcrumb={band?.breadcrumb} size={size} />
+  return <BandHeader title={title} subtitle={subtitle} breadcrumb={band?.breadcrumb} headerRight={band?.headerRight} size={size} />
 }

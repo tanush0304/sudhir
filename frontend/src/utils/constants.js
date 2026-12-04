@@ -78,7 +78,10 @@ export const NAV_ITEMS = [
     key: 'dashboard',
     label: 'Reports & Dashboard',
     writeRoles: [],
-    subItems: [{ key: 'dashboard', label: 'Dashboard', description: 'Production, inspection and despatch at a glance.' }],
+    subItems: [
+      { key: 'dashboard', label: 'Dashboard', description: 'Production, inspection and despatch at a glance.' },
+      { key: 'rm-reorder', label: 'RM Re-order Report', description: 'Raw materials below their minimum stock quantity.' },
+    ],
   },
 ]
 
@@ -99,6 +102,10 @@ export function canWrite(moduleKey, role, subKey) {
   const sub = subKey ? module?.subItems?.find((s) => s.key === subKey) : null
   return Boolean((sub?.writeRoles ?? module?.writeRoles)?.includes(role))
 }
+
+/** Header re-order bell (raw materials below minimum): admin + stores. */
+export const REORDER_ALERT_ROLES = ['admin', 'stores']
+export const canSeeReorderAlerts = (role) => REORDER_ALERT_ROLES.includes(role)
 
 /** No module is hidden by role: all pages are readable by every active user. */
 export function isModuleRestricted() {
@@ -140,7 +147,9 @@ export const STATUS_COLORS = {
   'No entry': 'bg-gray-100 text-gray-600',
   'On track': 'bg-blue-100 text-blue-800',
   Behind: 'bg-red-100 text-red-800',
-  'Below min': 'bg-red-100 text-red-800',
+  'Below minimum': 'bg-red-100 text-red-800',
+  OK: 'bg-green-100 text-green-800',
+  'No minimum': 'bg-gray-100 text-gray-600',
 }
 
 /** Sub-screens of a module that `role` may open, in menu order. */

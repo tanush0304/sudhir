@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { nextDocNo, qtyError, stockMap, lowStockRows, checkReceipt, checkIssue, toReceiptPayload, toIssuePayload, filterMovements, rawMaterialError, checkSupplierLinks, swatchColour, RM_TYPES } from './rmRules'
+import { reorderRows, nextDocNo, qtyError, stockMap, lowStockRows, checkReceipt, checkIssue, toReceiptPayload, toIssuePayload, filterMovements, rawMaterialError, checkSupplierLinks, swatchColour, RM_TYPES } from './rmRules'
 
 const materialsById = new Map([
   ['rm1', { id: 'rm1', rm_code: 'EN8-D50', uom: 'Kg', is_active: true }],
@@ -140,5 +140,31 @@ describe('options', () => {
     expect(RM_TYPES.slice(0, 3)).toEqual(['Round', 'Hexagonal', 'Tube'])
     expect(swatchColour(' Maroon ')).toBe('#7f1d1d')
     expect(swatchColour('Violet')).toBe('#cbd5e1')
+  })
+})
+
+describe('reorderRows (RM Re-order Report)', () => {
+  const stockRows = [
+    { raw_material_id: 'a', rm_code: 'A', name: 'Alpha', balance: 400, min_stock: 500, below_min: true, is_active: true },
+    { raw_material_id: 'b', rm_code: 'B', name: 'Beta', balance: 500, min_stock: 500, below_min: false, is_active: true }, // at minimum: not below
+    { raw_material_id: 'c', rm_code: 'C', name: 'Gamma', balance: 10, min_stock: null, below_min: false, is_active: true },
+    { raw_material_id: 'd', rm_code: 'D', name: 'Delta', balance: 0, min_stock: 50, below_min: true, is_active: false },
+    { raw_material_id: 'e', rm_code: 'E', name: 'Eps', balance: 0.5, min_stock: 1000.25, below_min: true, is_active: true },
+  ]
+  const ids = (rows) => rows.map((r) => r.rm_code)
+  it('default: active, strictly below minimum, biggest shortfall first', () => {
+    const rows = reorderRows(stockRows)
+    expect(ids(rows)).toEqual(['E', 'A'])
+    expect(rows.map((r) => r.shortfall)).toEqual([999.75, 100])
+  })
+  it('all: status OK / No minimum, no shortfall', () => {
+    const rows = reorderRows(stockRows, { belowOnly: false })
+    expect(ids(rows)).toEqual(['E', 'A', 'B', 'C'])
+    expect(rows.find((r) => r.rm_code === 'B')).toMatchObject({ status: 'OK', shortfall: null })
+    expect(rows.find((r) => r.rm_code === 'C')).toMatchObject({ status: 'No minimum', shortfall: null })
+  })
+  it('include inactive + search', () => {
+    expect(ids(reorderRows(stockRows, { includeInactive: true }))).toEqual(['E', 'A', 'D'])
+    expect(ids(reorderRows(stockRows, { belowOnly: false, search: 'gam' }))).toEqual(['C'])
   })
 })
