@@ -6,14 +6,20 @@ const q = vi.hoisted(() => ({
   listDispatches: vi.fn(),
   listReceipts: vi.fn(),
   listAllRouteSteps: vi.fn(),
-  listProductionForStock: vi.fn(),
-  listManualForStock: vi.fn(),
   insertDispatch: vi.fn(),
   updateDispatch: vi.fn(),
   insertReceipt: vi.fn(),
   updateReceipt: vi.fn(),
 }))
 vi.mock('../../data/queries/jobWork', () => q)
+// sql/013 views, matching the fixtures below: step 1 = pre-route 1300 good - 200 sent.
+const views = vi.hoisted(() => ({
+  listStageStock: vi.fn(),
+  listDcPending: vi.fn(),
+  listLotAlerts: vi.fn(),
+  listFirstProduction: vi.fn(),
+}))
+vi.mock('../../data/queries/views', () => views)
 vi.mock('../../data/queries/currentUser', () => ({ getCurrentUserId: vi.fn().mockResolvedValue('user-1') }))
 vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([
   { id: 'p1', part_no: 'PART-001', name: 'Stud', lot_size: 1000, is_active: true },
@@ -27,8 +33,10 @@ import { exportToCsv } from '../../utils/exportUtils'
 
 beforeEach(() => {
   q.listAllRouteSteps.mockResolvedValue([{ id: 's1', product_id: 'p1', step_no: 1, step_type: 'JOBWORK', operation: 'Plating', default_vendor_id: 'v1' }])
-  q.listManualForStock.mockResolvedValue([])
-  q.listProductionForStock.mockResolvedValue([{ product_id: 'p1', entry_date: '2026-11-01', produced_qty: 1300, rejected_qty: 0 }])
+  views.listStageStock.mockResolvedValue([{ product_id: 'p1', step_no: 1, step_type: 'JOBWORK', operation: 'Plating', pos: 1, is_last: true, taken_in: 200, good_out: 50, inflow: 1300, available: 1100 }])
+  views.listDcPending.mockResolvedValue([{ dispatch_id: 'd1', dc_no: 'DC-0007', qty: 200, received: 50, vendor_rejected: 0, pending: 150 }])
+  views.listLotAlerts.mockResolvedValue([{ product_id: 'p1', lot_size: 1000, step_no: 1, operation: 'Plating', available: 1100 }])
+  views.listFirstProduction.mockResolvedValue([{ product_id: 'p1', first_entry_date: '2026-11-01' }])
   q.listDispatches.mockResolvedValue([{ id: 'd1', dc_no: 'DC-0007', dc_date: '2026-11-10', product_id: 'p1', step_no: 1, vendor_id: 'v1', qty: 200, prod_from: '2026-11-01', prod_to: '2026-11-09' }])
   q.listReceipts.mockResolvedValue([{ id: 'r1', dispatch_id: 'd1', receipt_date: '2026-11-12', received_qty: 50, vendor_reject_qty: 0 }])
   q.insertDispatch.mockImplementation(async (p) => ({ id: 'd2', ...p }))

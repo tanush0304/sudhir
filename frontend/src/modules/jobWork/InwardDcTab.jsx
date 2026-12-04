@@ -11,7 +11,8 @@ import { getCurrentUserId } from '../../data/queries/currentUser'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { exportToCsv, exportToPdf } from '../../utils/exportUtils'
 import { todayISO } from '../../utils/dates'
-import { receiptTotals, pendingQty, checkReceipt, daysBetween, filterRows } from './jobWorkRules'
+import { pendingQty, checkReceipt, daysBetween, filterRows } from './jobWorkRules'
+import { withoutReceipt } from '../../utils/stockFromViews'
 import ListFilters, { EMPTY_FILTERS } from './ListFilters'
 
 const LIST_COLUMNS = [
@@ -67,7 +68,7 @@ export default function InwardDcTab({ data, canWrite, onSaved }) {
   // Pending on the picked DC, not counting the receipt being edited.
   const pending = useMemo(() => {
     if (!dispatch) return null
-    return pendingQty(dispatch, form.id ? receiptTotals(data.receipts, form.id) : data.totals)
+    return pendingQty(dispatch, form.id ? withoutReceipt(data.totals, data.receipts.find((r) => r.id === form.id)) : data.totals)
   }, [dispatch, form.id, data])
 
   const today = todayISO()

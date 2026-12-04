@@ -12,7 +12,10 @@ const ManualOperationsScreen = lazy(() => import('./manualOperations/ManualOpera
 const JobWorkModule = lazy(() => import('./jobWork/JobWorkModule'))
 const CustomerScheduleScreen = lazy(() => import('./customerOrders/CustomerScheduleScreen'))
 const FinalInspectionScreen = lazy(() => import('./quality/FinalInspectionScreen'))
+const CustomerComplaintScreen = lazy(() => import('./quality/CustomerComplaintScreen'))
 const PoSummaryScreen = lazy(() => import('./customerOrders/PoSummaryScreen'))
+const DashboardScreen = lazy(() => import('./dashboard/DashboardScreen'))
+const FgDespatchScreen = lazy(() => import('./stores/FgDespatchScreen'))
 
 /** module key -> sub key -> ({ role }) => screen. Sub-screens not listed here are placeholders. */
 export const SCREENS = {
@@ -29,6 +32,13 @@ export const SCREENS = {
   },
   quality: {
     inspection: ({ role }) => <FinalInspectionScreen role={role} />,
+    complaint: ({ role }) => <CustomerComplaintScreen role={role} />,
+  },
+  stores: {
+    'fg-despatch': ({ role }) => <FgDespatchScreen role={role} />,
+  },
+  dashboard: {
+    dashboard: () => <DashboardScreen />,
   },
   'job-order': {
     dispatch: ({ role }) => <JobWorkModule role={role} screen="dispatch" />,

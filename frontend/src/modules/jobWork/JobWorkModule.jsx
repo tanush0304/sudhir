@@ -3,12 +3,14 @@ import PageHeader from '../../components/PageHeader'
 import Banner from '../../components/Banner'
 import { productsApi } from '../../data/queries/products'
 import { vendorsApi } from '../../data/queries/vendors'
-import { listDispatches, listReceipts, listAllRouteSteps, listProductionForStock, listManualForStock } from '../../data/queries/jobWork'
-import { routesByProduct, stockContext, stepsOfType } from '../route/stageStock'
+import { listDispatches, listReceipts, listAllRouteSteps } from '../../data/queries/jobWork'
+import { listStageStock, listDcPending, listLotAlerts, listFirstProduction } from '../../data/queries/views'
+import { routesByProduct, stepsOfType } from '../route/stageStock'
+import { stageStockMap, dcTotalsFromView, lotAlertsFromView, firstProductionMap } from '../../utils/stockFromViews'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { canWrite as canWriteModule } from '../../utils/constants'
 import { toOptions } from '../../utils/masterOptions'
-import { receiptTotals, productionTotals, firstProductionDates, pendingQty } from './jobWorkRules'
+import { pendingQty } from './jobWorkRules'
 import OutwardDcTab from './OutwardDcTab'
 import InwardDcTab from './InwardDcTab'
 
@@ -31,16 +33,20 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
   const reload = useCallback(async () => {
     setLoadError(null)
     try {
-      const [products, vendors, routeSteps, dispatches, receipts, logs, manualLogs] = await Promise.all([
+      // Stock comes from the sql/013 views (all rows, paged); DCs + receipts
+      // are still listed for the lists and pickers.
+      const [products, vendors, routeSteps, dispatches, receipts, stageStock, dcPending, lotAlertRows, firstProduction] = await Promise.all([
         productsApi.list(),
         vendorsApi.list(),
         listAllRouteSteps(),
         listDispatches(),
         listReceipts(),
-        listProductionForStock(),
-        listManualForStock(),
+        listStageStock(),
+        listDcPending(),
+        listLotAlerts(),
+        listFirstProduction(),
       ])
-      setRaw({ products, vendors, routeSteps, dispatches, receipts, logs, manualLogs })
+      setRaw({ products, vendors, routeSteps, dispatches, receipts, stageStock, dcPending, lotAlertRows, firstProduction })
     } catch (e) {
       setLoadError(dbErrorMessage(e, 'Could not load job work data.'))
     }
@@ -63,7 +69,7 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
       if (jw.length) stepsByProduct.set(productId, jw)
     }
     const allSteps = new Map(raw.routeSteps.map((s) => [`${s.product_id}|${s.step_no}`, s]))
-    const totals = receiptTotals(raw.receipts)
+    const totals = dcTotalsFromView(raw.dcPending)
     const productLabel = (id) => {
       const p = productsById.get(id)
       return p ? `${p.part_no} – ${p.name}` : ''
@@ -107,10 +113,10 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
       vendorsById,
       stepsByProduct,
       routes,
-      ctx: stockContext({ routes, prodLogs: raw.logs, manualLogs: raw.manualLogs, dispatches: raw.dispatches, receipts: raw.receipts }),
+      stock: stageStockMap(raw.stageStock),
+      lotAlerts: lotAlertsFromView(raw.lotAlertRows, productsById),
       totals,
-      prodTotals: productionTotals(raw.logs),
-      firstProdDates: firstProductionDates(raw.logs),
+      firstProdDates: firstProductionMap(raw.firstProduction),
       dispatchRows,
       dispatchById,
       receiptRows,

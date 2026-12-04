@@ -20,9 +20,8 @@ const key = (customerId, productId, month) => `${customerId}|${productId}|${mont
 
 /**
  * Dispatched qty per customer + product + month.
- * `lines`: [{ customer_id, product_id, date, qty }] -- e.g. invoice items with
- * their invoice's customer and date. Invoices aren't built yet, so callers
- * pass [] today and every month shows 0 dispatched.
+ * `lines`: [{ customer_id, product_id, date, qty }] -- invoice items with
+ * their invoice's customer and date (stores/invoiceRules dispatchLines).
  */
 export function dispatchedByMonth(lines = []) {
   const totals = new Map()

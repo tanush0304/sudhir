@@ -18,6 +18,12 @@ Table names are lowercase with spaces, so always double-quote them in SQL
 | `005_job_work_master.sql` | `"job work master"` (job-work process list) with RLS, seeded from existing job-work steps |
 | `006_cycle_time_master.sql` | `"cycle time master"` (cycle time per product + machine) with RLS; moves `"products master".cycle_time_sec` into it, then drops that column |
 | `007_shifts_manual_ops.sql` | `"shifts master"`, `"operations master"`, `"manual operation logs"` with RLS; adds `shift_id` to `"production logs"` (unique per date + shift + machine + product) |
+| `008_final_inspection.sql` | Trigger on `"final inspection logs"`: inspected never more than available (receipt of the last job-work step, or in-house net production); `create_final_inspection()` saves an inspection + its reason split in one transaction |
+| `009_product_route.sql` | `"product route steps"` (MACHINE / MANUAL / JOBWORK) replaces `"product job work steps"` (migrated, then dropped); `step_no` on production + manual operation logs; final inspection guard follows the last route step |
+| `010_route_reorder.sql` | `reorder_route_steps()` renumbers a product's route in one transaction; trigger blocks renumber / type change / delete of a step already used by logs or DCs |
+| `011_invoice_save.sql` | `create_invoice()` saves invoice header + lines + receipt sources in one transaction; triggers keep invoiced qty ≤ FI OK qty (per product and per receipt) |
+| `012_complaints.sql` | Trigger on `"customer complaints"`: complaint date ≥ invoice date, total complaint qty per invoice line ≤ line qty; private Storage bucket `complaint-attachments` + its policies |
+| `013_views.sql` | Read-only views (`security_invoker`): stage stock, FI / FG available, DC pending, lot alerts, and day-grain quality / downtime / invoiced figures for the Dashboard |
 
 Run each file once, in this order.
 
@@ -39,6 +45,5 @@ Roles: `admin`, `data_entry`, `stores`, `quality`, `accounts`, `operator`, `view
 
 ## New changes
 
-New changes go in `008_*.sql` onwards (one numbered file per change, e.g.
-`008_views.sql`), run manually in the Supabase SQL Editor. Don't edit a file
+New changes go in `014_*.sql` onwards (one numbered file per change), run manually in the Supabase SQL Editor. Don't edit a file
 that has already been run — add a new one instead.

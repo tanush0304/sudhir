@@ -11,6 +11,10 @@ const LOG_COLS = 'id, inspection_date, product_id, receipt_id, inspected_qty, ok
 export const listInspections = () =>
   fetchAll(() => supabase.from(LOGS).select(LOG_COLS).order('inspection_date', { ascending: false }).order('created_at', { ascending: false }))
 
+/** In-house inspections with OK pieces, oldest first (FG Despatch production-range pre-fill). */
+export const listInHouseInspections = () =>
+  fetchAll(() => supabase.from(LOGS).select('id, inspection_date, product_id, receipt_id, ok_qty, created_at').is('receipt_id', null).gt('ok_qty', 0).order('inspection_date').order('created_at').order('id'))
+
 export const listInspectionRejections = () => fetchAll(() => supabase.from(REJECTIONS).select('id, inspection_id, reason_id, qty').order('id'))
 
 /** Saves one inspection + its split; returns the new inspection id.

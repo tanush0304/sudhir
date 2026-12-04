@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Truck, CalendarRange } from 'lucide-react'
 import ActionToolbar from '../../components/ActionToolbar'
 import FormSection, { Field, TextInput, AutoFillBox } from '../../components/FormSection'
@@ -12,7 +12,8 @@ import { getCurrentUserId } from '../../data/queries/currentUser'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { exportToCsv, exportToPdf } from '../../utils/exportUtils'
 import { todayISO } from '../../utils/dates'
-import { availableToSend, suggestProdRange, nextDcNo, checkDispatch, lotAlerts, filterRows, firstJobWorkStep } from './jobWorkRules'
+import { suggestProdRange, nextDcNo, checkDispatch, filterRows, firstJobWorkStep } from './jobWorkRules'
+import { availableAtStepFromView } from '../../utils/stockFromViews'
 import ListFilters, { EMPTY_FILTERS } from './ListFilters'
 
 const LIST_COLUMNS = [
@@ -78,10 +79,10 @@ export default function OutwardDcTab({ data, canWrite, onSaved }) {
   const readOnly = !canWrite || mode === 'view'
 
   const available = form.product_id && form.step_no
-    ? availableToSend({ productId: form.product_id, stepNo: form.step_no, ctx: data.ctx, excludeDispatchId: form.id })
+    ? availableAtStepFromView(data.stock, form.product_id, form.step_no, form.id ? data.dispatches.find((d) => d.id === form.id) : null)
     : null
 
-  const alerts = useMemo(() => lotAlerts({ products: data.products, ctx: data.ctx }), [data])
+  const alerts = data.lotAlerts
 
   // Product / step / date drive vendor + suggested production range.
   function applyAuto(next, { vendor = false } = {}) {

@@ -10,8 +10,10 @@ import { FieldErrorProvider, useFieldError } from '../../components/FieldError'
 import { productsApi } from '../../data/queries/products'
 import { vendorsApi } from '../../data/queries/vendors'
 import { reasonsApi } from '../../data/queries/reasons'
-import { listDispatches, listReceipts, listAllRouteSteps, listProductionForStock, listManualForStock } from '../../data/queries/jobWork'
-import { routesByProduct, stockContext, lastRouteStep, finishedOutput } from '../route/stageStock'
+import { listDispatches, listReceipts, listAllRouteSteps } from '../../data/queries/jobWork'
+import { listFiReceiptAvailable, listFiInHouseAvailable } from '../../data/queries/views'
+import { routesByProduct } from '../route/stageStock'
+import { fiReceiptSources, fiInHouseMap } from '../../utils/stockFromViews'
 import { listInspections, listInspectionRejections, createInspection } from '../../data/queries/finalInspection'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { canWrite as canWriteModule } from '../../utils/constants'
@@ -20,9 +22,6 @@ import { todayISO } from '../../utils/dates'
 import { toOptions } from '../../utils/masterOptions'
 import { filterRows } from '../jobWork/jobWorkRules'
 import {
-  inspectedTotals,
-  receiptSources,
-  inHouseAvailable,
   autoRejected,
   autoOk,
   checkInspection,
@@ -68,19 +67,20 @@ export default function FinalInspectionScreen({ role }) {
   const reload = useCallback(async () => {
     setLoadError(null)
     try {
-      const [products, vendors, reasons, routeSteps, dispatches, receipts, logs, manualLogs, inspections, rejections] = await Promise.all([
+      // Available to inspect comes from the sql/013 views (all rows, paged).
+      const [products, vendors, reasons, routeSteps, dispatches, receipts, fiReceipts, fiInHouse, inspections, rejections] = await Promise.all([
         productsApi.list(),
         vendorsApi.list(),
         reasonsApi.list(),
         listAllRouteSteps(),
         listDispatches(),
         listReceipts(),
-        listProductionForStock(),
-        listManualForStock(),
+        listFiReceiptAvailable(),
+        listFiInHouseAvailable(),
         listInspections(),
         listInspectionRejections(),
       ])
-      setRaw({ products, vendors, reasons, routeSteps, dispatches, receipts, logs, manualLogs, inspections, rejections })
+      setRaw({ products, vendors, reasons, routeSteps, dispatches, receipts, fiReceipts, fiInHouse, inspections, rejections })
     } catch (e) {
       setLoadError(dbErrorMessage(e, 'Could not load inspection data.'))
     }
@@ -119,23 +119,23 @@ export default function FinalInspectionScreen({ role }) {
       dispatchesById,
       receiptsById,
       rows,
-      ctx: stockContext({ routes: routesByProduct(raw.routeSteps), prodLogs: raw.logs, manualLogs: raw.manualLogs, dispatches: raw.dispatches, receipts: raw.receipts }),
-      totals: inspectedTotals(raw.inspections),
+      routes: routesByProduct(raw.routeSteps),
+      inHouseAvailable: fiInHouseMap(raw.fiInHouse),
       productOptions: toOptions(raw.products, 'part_no'),
       reasonOptions: raw.reasons.filter((r) => r.reason_type === 'REJECTION' && r.is_active !== false).map((r) => ({ value: r.id, label: r.reason })),
     }
   }, [raw])
 
   // Source + available for the picked product.
-  const last = data && form.product_id ? lastRouteStep(data.ctx, form.product_id) : null
+  const last = data && form.product_id ? (data.routes.get(form.product_id) ?? []).at(-1) ?? null : null
   const isJobWork = last?.step_type === 'JOBWORK'
   const lastStep = isJobWork ? Number(last.step_no) : null
   const sources = useMemo(
-    () => (data && isJobWork ? receiptSources({ productId: form.product_id, lastStep, receipts: data.receipts, dispatchesById: data.dispatchesById, inspectedByReceipt: data.totals.byReceipt }) : []),
-    [data, form.product_id, lastStep, isJobWork]
+    () => (data && isJobWork ? fiReceiptSources(data.fiReceipts, form.product_id, data.receiptsById, data.dispatchesById) : []),
+    [data, form.product_id, isJobWork]
   )
   const source = sources.find((s) => s.receipt.id === form.receipt_id) ?? null
-  const available = !data || !form.product_id ? null : isJobWork ? source?.available ?? null : inHouseAvailable(form.product_id, finishedOutput(data.ctx, form.product_id), data.totals.inHouseByProduct)
+  const available = !data || !form.product_id ? null : isJobWork ? source?.available ?? null : data.inHouseAvailable.get(form.product_id) ?? 0
   // In view mode, show the saved receipt even though it may have nothing left.
   const viewReceipt = mode === 'view' && form.receipt_id ? data?.receiptsById.get(form.receipt_id) : null
   const shownReceipt = source?.receipt ?? viewReceipt ?? null
