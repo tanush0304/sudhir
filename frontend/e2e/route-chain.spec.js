@@ -5,11 +5,11 @@
 // WRITES REAL ROWS (a new product, its route, a production entry, a manual
 // entry, an outward DC, a receipt, an inspection) -- use a test project.
 // Each run uses its own part no, DC no and a past entry date, so runs don't
-// collide. Also creates (once) an employee "E2E Operator" and an operation
-// "E2E Turning" if they don't exist.
+// collide. Also creates (once) an employee "E2E Operator", and the operations
+// "E2E Turning" and "Deburring" via "+ Add new" on the route (reused if they exist).
 //
 // Needs: an admin login in E2E_EMAIL / E2E_PASSWORD (see playwright.config.js),
-// machine CNC-06, job-work process "Plating", operation "Deburring",
+// machine CNC-06, job-work process "Plating",
 // at least one REJECTION reason and one vendor.
 import { test, expect } from '@playwright/test'
 
@@ -83,6 +83,17 @@ async function ensureMaster(page, tile, name, fill) {
   await expect(page.getByRole('cell', { name, exact: true }).first()).toBeVisible()
 }
 
+/** Route step Operation via "+ Add new" (admin). The app finds or creates
+ * the operation by name (a same-name row is reused), then picks it. */
+async function addOperation(row, name) {
+  await row.getByRole('button', { name: 'Add new operation', exact: true }).click()
+  const input = row.getByLabel('New Operation', { exact: true })
+  await input.fill(name)
+  await input.press('Enter')
+  await expect(input).toHaveCount(0)
+  await expect(row.getByRole('combobox', { name: 'Operation', exact: true })).toHaveValue(new RegExp(esc(name)))
+}
+
 test.describe.configure({ mode: 'serial' })
 
 test('route chain: machine -> manual -> job work -> final inspection', async ({ page }) => {
@@ -101,9 +112,8 @@ test('route chain: machine -> manual -> job work -> final inspection', async ({ 
       await field(page, 'name').fill(EMPLOYEE)
       await field(page, 'code').fill('E2E-OP')
     })
-    await ensureMaster(page, 'Operations Master', MACHINE_OP, async () => {
-      await field(page, 'name').fill(MACHINE_OP)
-    })
+    // Operations have no master screen any more: "E2E Turning" and
+    // "Deburring" are created (or reused) via "+ Add new" in step 1 below.
   })
 
   await test.step('1. product with route: MACHINE (CNC-06) -> MANUAL Deburring -> JOBWORK Plating', async () => {
@@ -116,15 +126,16 @@ test('route chain: machine -> manual -> job work -> final inspection', async ({ 
     await expect(addStep).toBeVisible()
 
     const steps = [
-      { type: 'MACHINE', operation: MACHINE_OP, machine: 'CNC-06' },
-      { type: 'MANUAL', operation: 'Deburring' },
+      { type: 'MACHINE', operation: MACHINE_OP, machine: 'CNC-06', addNew: true },
+      { type: 'MANUAL', operation: 'Deburring', addNew: true },
       { type: 'JOBWORK', operation: 'Plating' },
     ]
     for (const s of steps) {
       await addStep.click()
       const row = page.locator('tr').filter({ has: page.getByLabel('Step type', { exact: true }) }).last()
       await row.getByLabel('Step type', { exact: true }).selectOption(s.type)
-      await pick(page, row, 'Operation', s.operation)
+      if (s.addNew) await addOperation(row, s.operation)
+      else await pick(page, row, 'Operation', s.operation)
       if (s.machine) await pick(page, row, 'Default Machine', s.machine)
       const save = row.getByRole('button', { name: 'Save step' })
       await save.click()
