@@ -2,12 +2,18 @@ import { supabase } from '../../lib/supabaseClient'
 import { masterApi } from './masterTable'
 import { fetchAll } from './jobWork'
 
-// "products master": id, part_no, name, customer_id, raw_material,
-// lot_size, is_active (cycle time lives in "cycle time master", sql/006). The customer is embedded for the list.
+// "products master": id, part_no, name, customer_id, raw_material_id (sql/015;
+// the old free-text raw_material is kept but not shown), lot_size, is_active
+// (cycle time lives in "cycle time master", sql/006). Customer and raw
+// material are embedded for the list.
 export const productsApi = masterApi('products master', {
-  select: '*, customer:"customers master"(code, name)',
+  select: '*, customer:"customers master"(code, name), rm:"raw materials master"(rm_code, name)',
   order: 'part_no',
-  decorate: (row) => ({ ...row, customer_label: row.customer ? `${row.customer.code} – ${row.customer.name}` : '' }),
+  decorate: (row) => ({
+    ...row,
+    customer_label: row.customer ? `${row.customer.code} – ${row.customer.name}` : '',
+    raw_material_label: row.rm ? `${row.rm.rm_code} – ${row.rm.name}` : '',
+  }),
 })
 
 const ROUTE = 'product route steps'

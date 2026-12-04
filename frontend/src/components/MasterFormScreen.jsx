@@ -59,8 +59,9 @@ const WIDTH_CLASS = {
  * Extra state for such sections: emptyExtra, loadExtra(row) -> Promise<extra>
  *   (on row click), saveExtra(savedRow, extra) (after the row's own save,
  *   before the list reloads).
- * validateExtra(cleaned, { mode, records }): extra check after the built-in
- *   ones -> { error, field } or null.
+ * validateExtra(cleaned, { mode, records, extra }): extra check after the
+ *   built-in ones -> { error, field } or null (extra = the sections' extra
+ *   state, so link rows are checked before anything is saved).
  * filterRecords(rows) + listFilters (node): extra list filters, shown above the
  *   list; also applied to the Excel / PDF export.
  */
@@ -182,8 +183,8 @@ export default function MasterFormScreen({
         if (error) return { error, field: f.key }
       }
     }
-    const extra = validateExtra?.(cleaned, { mode, records })
-    if (extra?.error) return extra
+    const more = validateExtra?.(cleaned, { mode, records, extra })
+    if (more?.error) return more
     return { cleaned }
   }
 

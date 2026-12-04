@@ -12,7 +12,8 @@ import { machinesApi } from '../../data/queries/machines'
 import { vendorsApi } from '../../data/queries/vendors'
 import { customerSchedulesApi } from '../../data/queries/customerSchedules'
 import { listAllRouteSteps } from '../../data/queries/jobWork'
-import { listReportRows, listDcPending, listLotAlerts, listInvoicedByMonth } from '../../data/queries/views'
+import { listReportRows, listDcPending, listLotAlerts, listInvoicedByMonth, listRmStock } from '../../data/queries/views'
+import { lowStockRows } from '../stores/rmRules'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { todayISO } from '../../utils/dates'
 import { toOptions } from '../../utils/masterOptions'
@@ -89,9 +90,9 @@ export default function DashboardScreen() {
   // Masters + all-time stock: once.
   useEffect(() => {
     let live = true
-    Promise.all([customersApi.list(), productsApi.list(), machinesApi.list(), vendorsApi.list(), listAllRouteSteps(), listDcPending({ gt: { pending: 0 } }), listLotAlerts(), customerSchedulesApi.list(), listInvoicedByMonth()])
-      .then(([customers, products, machines, vendors, routeSteps, dcPending, lotAlerts, schedules, invoicedByMonth]) => {
-        if (live) setMasters({ customers, products, machines, vendors, routeSteps, dcPending, lotAlerts, schedules, invoicedByMonth })
+    Promise.all([customersApi.list(), productsApi.list(), machinesApi.list(), vendorsApi.list(), listAllRouteSteps(), listDcPending({ gt: { pending: 0 } }), listLotAlerts(), customerSchedulesApi.list(), listInvoicedByMonth(), listRmStock()])
+      .then(([customers, products, machines, vendors, routeSteps, dcPending, lotAlerts, schedules, invoicedByMonth, rmStock]) => {
+        if (live) setMasters({ customers, products, machines, vendors, routeSteps, dcPending, lotAlerts, schedules, invoicedByMonth, rmStock })
       })
       .catch((e) => live && setLoadError(dbErrorMessage(e, 'Could not load dashboard data.')))
     return () => {
@@ -137,6 +138,7 @@ export default function DashboardScreen() {
   const scope = { customerId: filters.customerId, productId: filters.productId }
   const pending = masters ? pendingAtVendor(masters.dcPending, scope) : []
   const alerts = masters ? filterLotAlerts(masters.lotAlerts, scope) : []
+  const lowStock = masters ? lowStockRows(masters.rmStock) : []
   const poRows = useMemo(() => {
     if (!masters) return []
     const dispatched = dispatchedByMonth(masters.invoicedByMonth.map((m) => ({ customer_id: m.customer_id, product_id: m.product_id, date: m.month, qty: m.qty })))
@@ -317,6 +319,21 @@ export default function DashboardScreen() {
                   { key: 'dispatched', label: 'Dispatched', right: true, render: (r) => formatQty(r.dispatched) },
                   { key: 'balance', label: 'Balance', right: true, render: (r) => formatQty(r.balance) },
                   { key: 'status', label: 'Status', render: (r) => <StatusPill status={r.status} /> },
+                ]}
+              />
+            </Panel>
+            <Panel title="Raw material below minimum" subtitle="Current stock (not filtered by date, customer, product or machine)" testId="rm-low-stock">
+              <SmallTable
+                rowKey="raw_material_id"
+                rows={lowStock}
+                empty="No raw material is below its minimum."
+                columns={[
+                  { key: 'rm_code', label: 'RM Code' },
+                  { key: 'name', label: 'Name' },
+                  { key: 'balance', label: 'Balance', right: true, render: (r) => formatQty(r.balance) },
+                  { key: 'min_stock', label: 'Min', right: true, render: (r) => formatQty(r.min_stock) },
+                  { key: 'shortfall', label: 'Shortfall', right: true, render: (r) => formatQty(r.shortfall) },
+                  { key: 'uom', label: 'UoM' },
                 ]}
               />
             </Panel>

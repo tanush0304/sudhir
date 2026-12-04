@@ -21,6 +21,7 @@ export const NAV_ITEMS = [
       { key: 'vendor', label: 'Vendor Master', description: 'Job-work vendors, the job work they do, tax and bank details.' },
       { key: 'job-work', label: 'Job Work Master', description: 'Job-work processes (plating, heat treatment...) for route steps.' },
       { key: 'machine', label: 'Machine Master', description: 'Machines, model details, operations and default product.' },
+      { key: 'raw-material', label: 'Raw Material Master', description: 'Raw materials: size, type, colour code, UoM, stock levels and suppliers.' },
       { key: 'product', label: 'Product Master', description: 'Manage parts, customer, lot size and route.' },
       { key: 'cycle-time', label: 'Cycle Time Master', description: 'Cycle time per product and machine.' },
       { key: 'reasons', label: 'Reasons Master', description: 'Manage rejection and downtime reasons.' },
@@ -67,7 +68,13 @@ export const NAV_ITEMS = [
     key: 'stores',
     label: 'Stores',
     writeRoles: ['admin', 'accounts', 'stores'],
-    subItems: [{ key: 'fg-despatch', label: 'Finished Goods Despatch', description: 'Invoices and finished goods despatch.' }],
+    // A sub-item's own writeRoles override the module's (sql/015: RM receipts /
+    // issues are admin + stores; accounts writes only FG Despatch).
+    subItems: [
+      { key: 'rm-receipt', label: 'Raw Material Receipt', description: 'GRN: raw material received from suppliers.', writeRoles: ['admin', 'stores'] },
+      { key: 'rm-issue', label: 'Raw Material Issue', description: 'Raw material issued to production.', writeRoles: ['admin', 'stores'] },
+      { key: 'fg-despatch', label: 'Finished Goods Despatch', description: 'Invoices and finished goods despatch.' },
+    ],
   },
   {
     key: 'dashboard',
@@ -87,9 +94,12 @@ export function subItemLabel(topKey, subKey) {
   return NAV_ITEMS.find((n) => n.key === topKey)?.subItems?.find((s) => s.key === subKey)?.label ?? ''
 }
 
-/** True when `role` may create/edit records in the module. */
-export function canWrite(moduleKey, role) {
-  return Boolean(NAV_ITEMS.find((item) => item.key === moduleKey)?.writeRoles?.includes(role))
+/** True when `role` may create/edit records in the module -- or, with
+ * `subKey`, on that sub-screen (its own writeRoles win over the module's). */
+export function canWrite(moduleKey, role, subKey) {
+  const module = NAV_ITEMS.find((item) => item.key === moduleKey)
+  const sub = subKey ? module?.subItems?.find((s) => s.key === subKey) : null
+  return Boolean((sub?.writeRoles ?? module?.writeRoles)?.includes(role))
 }
 
 /** No module is hidden by role: all pages are readable by every active user. */
@@ -132,6 +142,7 @@ export const STATUS_COLORS = {
   'No entry': 'bg-gray-100 text-gray-600',
   'On track': 'bg-blue-100 text-blue-800',
   Behind: 'bg-red-100 text-red-800',
+  'Below min': 'bg-red-100 text-red-800',
 }
 
 /** Sub-screens of a module that `role` may open, in menu order. */

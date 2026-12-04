@@ -59,7 +59,7 @@ describe('App shell', () => {
     expect(screen.getByText('Test Admin')).toBeTruthy()
     expect(tileNames()).toEqual([
       'Open Employee Master', 'Open Shift Master', 'Open Customer Master', 'Open Supplier Master', 'Open Vendor Master', 'Open Job Work Master',
-      'Open Machine Master', 'Open Product Master', 'Open Cycle Time Master', 'Open Reasons Master', 'Open User Management',
+      'Open Machine Master', 'Open Raw Material Master', 'Open Product Master', 'Open Cycle Time Master', 'Open Reasons Master', 'Open User Management',
     ])
   })
 
@@ -71,7 +71,7 @@ describe('App shell', () => {
     expect(await screen.findByText('Fake production data entry')).toBeTruthy()
   })
 
-  it('Jobwork lands on Despatch / Receipt tiles; Quality opens Final Inspection; Stores is a placeholder', async () => {
+  it('Jobwork lands on Despatch / Receipt tiles; Quality opens Final Inspection; Stores lands on RM Receipt / RM Issue / FG Despatch tiles', async () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Jobwork' }))
     expect(tileNames()).toEqual(['Open Despatch', 'Open Receipt'])
@@ -80,7 +80,7 @@ describe('App shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Final Inspection' }))
     expect(await screen.findByText('Fake final inspection')).toBeTruthy()
     fireEvent.click(within(sidebar()).getByRole('button', { name: 'Open Stores' }))
-    expect(screen.getAllByText('Finished Goods Despatch').length).toBeGreaterThan(0)
+    expect(tileNames()).toEqual(['Open Raw Material Receipt', 'Open Raw Material Issue', 'Open Finished Goods Despatch'])
   })
 
   it('User Management is hidden from non-admins', async () => {
@@ -88,7 +88,7 @@ describe('App shell', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Masters' }))
     expect(tileNames()).not.toContain('Open User Management')
-    expect(tileNames()).toHaveLength(10)
+    expect(tileNames()).toHaveLength(11)
   })
 
   it('a crashing screen shows a readable error, and the sidebar still works', async () => {

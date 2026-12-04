@@ -23,6 +23,7 @@ export const VIEW_KEYS = {
   v_rejection_reasons: ['day', 'source', 'reason_id', 'product_id', 'machine_id'],
   v_downtime: ['day', 'machine_id', 'reason_id', 'shift_id', 'product_id'],
   v_invoiced_by_month: ['customer_id', 'product_id', 'month'],
+  v_rm_stock: ['raw_material_id'], // sql/015
 }
 
 /**
@@ -53,6 +54,8 @@ export const listFgReceiptAvailable = () => readView('v_fg_receipt_available')
 export const listDcPending = (filters) => readView('v_dc_pending', filters)
 export const listLotAlerts = () => readView('v_lot_alerts')
 export const listInvoicedByMonth = (filters) => readView('v_invoiced_by_month', filters)
+/** Per raw material: opening, received, issued, balance, below_min (sql/015). */
+export const listRmStock = () => readView('v_rm_stock')
 
 /** Day-grain report rows for the dashboard: date range + customer + product
  * filtered in the query (the machine filter is applied by dashboardRules). */

@@ -16,11 +16,12 @@ const CustomerComplaintScreen = lazy(() => import('./quality/CustomerComplaintSc
 const PoSummaryScreen = lazy(() => import('./customerOrders/PoSummaryScreen'))
 const DashboardScreen = lazy(() => import('./dashboard/DashboardScreen'))
 const FgDespatchScreen = lazy(() => import('./stores/FgDespatchScreen'))
+const RmMovementScreen = lazy(() => import('./stores/RmMovementScreen'))
 
 /** module key -> sub key -> ({ role }) => screen. Sub-screens not listed here are placeholders. */
 export const SCREENS = {
   masters: Object.fromEntries(
-    ['employee', 'shift', 'customer', 'supplier', 'vendor', 'job-work', 'machine', 'product', 'cycle-time', 'reasons', 'users'].map((k) => [k, ({ role }) => <MastersModule activeTab={k} role={role} />])
+    ['employee', 'shift', 'customer', 'supplier', 'vendor', 'job-work', 'machine', 'raw-material', 'product', 'cycle-time', 'reasons', 'users'].map((k) => [k, ({ role }) => <MastersModule activeTab={k} role={role} />])
   ),
   'customer-order': {
     schedule: ({ role }) => <CustomerScheduleScreen role={role} />,
@@ -35,6 +36,8 @@ export const SCREENS = {
     complaint: ({ role }) => <CustomerComplaintScreen role={role} />,
   },
   stores: {
+    'rm-receipt': ({ role }) => <RmMovementScreen kind="receipt" role={role} />,
+    'rm-issue': ({ role }) => <RmMovementScreen kind="issue" role={role} />,
     'fg-despatch': ({ role }) => <FgDespatchScreen role={role} />,
   },
   dashboard: {
@@ -59,5 +62,5 @@ export default function ModuleScreen({ moduleKey, subKey, role, onSelectSub }) {
   const sub = module.subItems?.find((s) => s.key === subKey)
   if (!sub || !canSeeSubItem(sub, role)) return <ComingSoon title={module.label} subtitle="You do not have access to this screen." />
   const Screen = SCREENS[moduleKey]?.[subKey]
-  return Screen ? <Screen role={role} /> : <PlaceholderPage title={sub.label} readOnly={!canWrite(moduleKey, role)} />
+  return Screen ? <Screen role={role} /> : <PlaceholderPage title={sub.label} readOnly={!canWrite(moduleKey, role, subKey)} />
 }

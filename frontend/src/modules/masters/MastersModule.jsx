@@ -16,6 +16,8 @@ import { appUsersApi } from '../../data/queries/appUsers'
 import { NAV_ITEMS, ROLES, canSeeSubItem, canWrite as canWriteModule } from '../../utils/constants'
 import { YES_NO_OPTIONS } from '../../utils/numericFields'
 import RouteSection from './RouteSection'
+import RawMaterialMaster from './RawMaterialMaster'
+import { listRawMaterials } from '../../data/queries/rawMaterials'
 import { CustomersScreen, SuppliersScreen, VendorsScreen, MachinesScreen } from './PartyMasters'
 import { toOptions } from '../../utils/masterOptions'
 
@@ -120,6 +122,8 @@ export default function MastersModule({ activeTab, role }) {
       return <ProductsScreen common={common} canWrite={canWrite} />
     case 'machine':
       return <MachinesScreen common={common} />
+    case 'raw-material':
+      return <RawMaterialMaster common={common} />
     case 'cycle-time':
       return <CycleTimeScreen common={common} />
     case 'reasons':
@@ -249,12 +253,16 @@ function useOperations() {
   return { names, add }
 }
 
+// Raw Material Master rows for the Product Master dropdown (sql/015).
+const RM_LIST = { list: listRawMaterials }
+
 function ProductsScreen({ common, canWrite }) {
   const customerOptions = useOptions(customersApi, 'code')
   const vendorOptions = useOptions(vendorsApi, null)
   const machineOptions = useOptions(machinesApi, 'code')
   const processes = useProcesses()
   const operations = useOperations()
+  const rmOptions = useOptions(RM_LIST, 'rm_code')
   return (
     <MasterFormScreen
       {...common}
@@ -266,7 +274,7 @@ function ProductsScreen({ common, canWrite }) {
       // product's status/ownership, then the per-product sub-table (the
       // route here, where the demo had its bill of materials). Cycle time is
       // per product + machine in Cycle Time Master.
-      emptyForm={{ part_no: '', name: '', customer_id: '', raw_material: '', lot_size: '', is_active: true }}
+      emptyForm={{ part_no: '', name: '', customer_id: '', raw_material_id: '', lot_size: '', is_active: true }}
       sections={[
         {
           icon: Package,
@@ -286,13 +294,13 @@ function ProductsScreen({ common, canWrite }) {
           width: 'wide',
           fields: [
             { key: 'customer_id', label: 'Customer', type: 'searchSelect', options: customerOptions },
-            { key: 'raw_material', label: 'Raw Material' },
+            { key: 'raw_material_id', label: 'Raw Material', type: 'searchSelect', options: (form) => rmOptions.filter((o) => !o.label.endsWith(' (inactive)') || o.value === form.raw_material_id) },
             { key: 'lot_size', label: 'Job-work Lot Size', type: 'number', number: INTEGER_GT0 },
           ],
         },
       ]}
-      listColumns={[{ key: 'part_no', label: 'Part No' }, { key: 'name', label: 'Part Name' }, { key: 'customer_label', label: 'Customer' }, { key: 'raw_material', label: 'Raw Material' }, { key: 'lot_size', label: 'Lot Size' }, STATUS_COLUMN]}
-      searchFields={['part_no', 'name', 'customer_label', 'raw_material', 'status']}
+      listColumns={[{ key: 'part_no', label: 'Part No' }, { key: 'name', label: 'Part Name' }, { key: 'customer_label', label: 'Customer' }, { key: 'raw_material_label', label: 'Raw Material' }, { key: 'lot_size', label: 'Lot Size' }, STATUS_COLUMN]}
+      searchFields={['part_no', 'name', 'customer_label', 'raw_material_label', 'status']}
       api={productsApi}
       renderAfterSections={({ form, nextNumber }) => (
         <RouteSection productId={form.id || null} canWrite={canWrite} machineOptions={machineOptions} vendorOptions={vendorOptions} operations={operations.names} onAddOperation={canWrite ? operations.add : undefined} processes={processes} number={nextNumber} />

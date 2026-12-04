@@ -7,6 +7,7 @@ const v = vi.hoisted(() => ({
   listDcPending: vi.fn(),
   listLotAlerts: vi.fn(),
   listInvoicedByMonth: vi.fn(),
+  listRmStock: vi.fn(),
 }))
 vi.mock('../../data/queries/views', () => v)
 vi.mock('../../data/queries/customers', () => ({ customersApi: { list: vi.fn().mockResolvedValue([{ id: 'c1', code: 'C01', name: 'Acme' }]) } }))
@@ -37,6 +38,10 @@ beforeEach(() => {
   v.listDcPending.mockResolvedValue([{ dispatch_id: 'd1', dc_no: 'DC-0007', dc_date: '2026-11-10', vendor_id: 'v1', product_id: 'p1', customer_id: 'c1', pending: 150, age_days: 24 }])
   v.listLotAlerts.mockResolvedValue([{ product_id: 'p1', customer_id: 'c1', lot_size: 1000, step_no: 2, operation: 'Plating', available: 1100 }])
   v.listInvoicedByMonth.mockResolvedValue([{ customer_id: 'c1', product_id: 'p1', month: '2026-12-01', qty: 400 }])
+  v.listRmStock.mockResolvedValue([
+    { raw_material_id: 'rm1', rm_code: 'EN8-D50', name: 'EN8 Round 50', uom: 'Kg', opening: 0, received: 100, issued: 80, balance: 20, min_stock: 50, below_min: true, is_active: true },
+    { raw_material_id: 'rm2', rm_code: 'SS-H22', name: 'SS Hex 22', uom: 'Kg', opening: 0, received: 100, issued: 0, balance: 100, min_stock: 50, below_min: false, is_active: true },
+  ])
 })
 afterEach(() => {
   cleanup()
@@ -73,6 +78,14 @@ describe('DashboardScreen', () => {
     await waitFor(() => expect(kpi('kpi-downtime')).toContain('0 h 30 m'))
     expect(kpi('kpi-internal-ppm')).toContain('—') // m2 started nothing
     expect(v.listReportRows.mock.calls.length).toBe(calls)
+  })
+
+  it('raw material below minimum: only RMs under min, with the shortfall', async () => {
+    render(<DashboardScreen />)
+    const low = (await screen.findByTestId('rm-low-stock')).textContent
+    expect(low).toContain('EN8-D50')
+    expect(low).toContain('30') // 50 min - 20 balance
+    expect(low).not.toContain('SS-H22')
   })
 
   it('pending at vendor, lot alerts and PO status tables', async () => {

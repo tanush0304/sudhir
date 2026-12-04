@@ -11,12 +11,12 @@ describe('navigation (demo order and naming)', () => {
     expect(NAV_ITEMS.map((n) => n.label)).toEqual(['Masters', 'Customer Orders', 'Production', 'Jobwork', 'Quality', 'Stores', 'Reports & Dashboard'])
   })
   it('sub-screens', () => {
-    expect(subs('masters')).toEqual(['Employee Master', 'Shift Master', 'Customer Master', 'Supplier Master', 'Vendor Master', 'Job Work Master', 'Machine Master', 'Product Master', 'Cycle Time Master', 'Reasons Master', 'User Management'])
+    expect(subs('masters')).toEqual(['Employee Master', 'Shift Master', 'Customer Master', 'Supplier Master', 'Vendor Master', 'Job Work Master', 'Machine Master', 'Raw Material Master', 'Product Master', 'Cycle Time Master', 'Reasons Master', 'User Management'])
     expect(subs('customer-order')).toEqual(['Customer PO / Schedule', 'PO Summary'])
     expect(subs('production')).toEqual(['Production Data Entry', 'Manual Operations'])
     expect(subs('job-order')).toEqual(['Despatch', 'Receipt'])
     expect(subs('quality')).toEqual(['Final Inspection', 'Customer Complaint'])
-    expect(subs('stores')).toEqual(['Finished Goods Despatch'])
+    expect(subs('stores')).toEqual(['Raw Material Receipt', 'Raw Material Issue', 'Finished Goods Despatch'])
     expect(subs('dashboard')).toEqual(['Dashboard'])
   })
   it('every module has a colour and every landing tile an icon', () => {
@@ -26,7 +26,8 @@ describe('navigation (demo order and naming)', () => {
     }
   })
   it('built screens are wired; the rest stay placeholders', () => {
-    expect(Object.keys(SCREENS.masters)).toHaveLength(11)
+    expect(Object.keys(SCREENS.masters)).toHaveLength(12)
+    expect(SCREENS.masters['raw-material']).toBeTruthy()
     expect(SCREENS.masters['cycle-time']).toBeTruthy()
     expect(SCREENS.masters.shift && SCREENS.masters.machine).toBeTruthy()
     expect(SCREENS.masters.operations).toBeUndefined()
@@ -34,7 +35,7 @@ describe('navigation (demo order and naming)', () => {
     expect(Object.keys(SCREENS['customer-order'])).toEqual(['schedule', 'po-summary'])
     expect(Object.keys(SCREENS['job-order'])).toEqual(['dispatch', 'receipt'])
     expect(Object.keys(SCREENS.quality)).toEqual(['inspection', 'complaint'])
-    expect(Object.keys(SCREENS.stores)).toEqual(['fg-despatch'])
+    expect(Object.keys(SCREENS.stores)).toEqual(['rm-receipt', 'rm-issue', 'fg-despatch'])
     expect(Object.keys(SCREENS.dashboard)).toEqual(['dashboard'])
     expect(subItemLabel('job-order', 'dispatch')).toBe('Despatch')
   })
@@ -50,6 +51,14 @@ describe('roles', () => {
     expect(writers('quality')).toEqual(['admin', 'quality'])
     expect(writers('stores')).toEqual(['admin', 'stores', 'accounts'])
     expect(writers('dashboard')).toEqual([])
+  })
+  it('a sub-screen\'s own writeRoles win: RM receipt / issue = admin, stores; FG Despatch keeps the module\'s', () => {
+    const subWriters = (sub) => ['admin', 'data_entry', 'stores', 'quality', 'accounts', 'operator', 'viewer'].filter((r) => canWrite('stores', r, sub))
+    expect(subWriters('rm-receipt')).toEqual(['admin', 'stores'])
+    expect(subWriters('rm-issue')).toEqual(['admin', 'stores'])
+    expect(subWriters('fg-despatch')).toEqual(['admin', 'stores', 'accounts'])
+    expect(canWrite('masters', 'stores', 'raw-material')).toBe(false)
+    expect(canWrite('masters', 'admin', 'raw-material')).toBe(true)
   })
   it('old module keys no longer grant anything', () => {
     expect(canWrite('production-log', 'admin')).toBe(false)

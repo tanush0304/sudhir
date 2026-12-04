@@ -25,6 +25,7 @@ Table names are lowercase with spaces, so always double-quote them in SQL
 | `012_complaints.sql` | Trigger on `"customer complaints"`: complaint date ≥ invoice date, total complaint qty per invoice line ≤ line qty; private Storage bucket `complaint-attachments` + its policies |
 | `013_views.sql` | Read-only views (`security_invoker`): stage stock, FI / FG available, DC pending, lot alerts, and day-grain quality / downtime / invoiced figures for the Dashboard |
 | `014_masters_parity.sql` | Customer / Supplier / Vendor / Machine master fields to match the demo: new columns, Supplier Master, customer delivery addresses, vendor job work types, machine operations, format checks |
+| `015_raw_materials.sql` | `"raw materials master"`, `"raw material suppliers"` (price, lead time), `"rm receipts"` (GRN), `"rm issues"`; `"products master".raw_material_id` (backfilled where the old text matches one RM); stock guard (balance never below 0, RM row locked) + UoM lock; view `v_rm_stock`; RLS |
 
 Run each file once, in this order.
 
