@@ -21,31 +21,42 @@ export function hasAppAccess(appUser, today = formatLocalISODate(new Date())) {
   return !appUser.access_until || appUser.access_until >= today
 }
 
+// email: copy of auth.users.email (sql/016). Only the admin lists read it,
+// so login (getMyAppUser) keeps working on the older columns.
+const LIST_COLUMNS = `${COLUMNS}, email`
+
 /** Every app user (admin only under RLS; others get just their own row). */
 export async function listAppUsers() {
-  const { data, error } = await supabase.from(TABLE).select(COLUMNS).order('full_name')
+  const { data, error } = await supabase.from(TABLE).select(LIST_COLUMNS).order('full_name')
   if (error) throw error
   return data
 }
 
-/** Admin only (RLS): change role / is_active / access_until. Rows are never
- * created or deleted from the app. */
+/** Admin only (RLS): change role / is_active / access_until of a login that
+ * no employee links to (Unlinked logins panel). Rows are never created or
+ * deleted from the app. DB guards (sql/016): not your own login's role /
+ * active / past access; never zero active admins. */
 export async function updateAppUser(id, { role, is_active, access_until }) {
   const { data, error } = await supabase
     .from(TABLE)
     .update({ role, is_active, access_until })
     .eq('id', id)
-    .select(COLUMNS)
+    .select(LIST_COLUMNS)
     .single()
   if (error) throw error
   return data
 }
 
-// The Users form edits is_active through a Yes/No <select>, which works in
-// the strings "true" / "false"; `status` is the list pill.
-const forForm = (row) => ({ ...row, is_active: String(row.is_active), access_until: row.access_until ?? '', status: hasAppAccess(row) ? 'Active' : 'Inactive' })
-
-export const appUsersApi = {
-  list: async () => (await listAppUsers()).map(forForm),
-  update: async (id, payload) => forForm(await updateAppUser(id, payload)),
+/** Employee Master → App Access (sql/016 save_employee_access): link the
+ * employee to a login (or unlink with appUserId null) and set that login's
+ * role / active / access_until, in one transaction. */
+export async function saveEmployeeAccess(employeeId, { appUserId, role, isActive, accessUntil }) {
+  const { error } = await supabase.rpc('save_employee_access', {
+    p_employee_id: employeeId,
+    p_app_user_id: appUserId || null,
+    p_role: role,
+    p_is_active: isActive,
+    p_access_until: accessUntil || null,
+  })
+  if (error) throw error
 }

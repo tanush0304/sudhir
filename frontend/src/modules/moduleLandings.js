@@ -19,7 +19,6 @@ import {
   ShieldCheck,
   Truck,
   Timer,
-  UserCog,
   Users,
   UsersRound,
 } from 'lucide-react'
@@ -28,7 +27,7 @@ import { moduleTheme, rotatedTheme } from '../theme/moduleTheme'
 
 // Icon per landing tile; labels and descriptions come from NAV_ITEMS.
 const TILE_ICONS = {
-  masters: { employee: Users, shift: Clock, customer: UsersRound, supplier: PackageOpen, vendor: Handshake, 'job-work': Cog, machine: Factory, 'raw-material': Layers, product: Box, 'cycle-time': Timer, users: UserCog },
+  masters: { employee: Users, shift: Clock, customer: UsersRound, supplier: PackageOpen, vendor: Handshake, 'job-work': Cog, machine: Factory, 'raw-material': Layers, product: Box, 'cycle-time': Timer },
   'customer-order': { schedule: FileSpreadsheet, 'po-summary': ClipboardList },
   production: { 'production-data-entry': ListChecks, 'manual-operations': Hammer },
   'job-order': { dispatch: Truck, receipt: Download },

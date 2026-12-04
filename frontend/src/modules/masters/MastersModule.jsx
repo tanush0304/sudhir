@@ -1,21 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Package, Cog, Users, UserCog, Timer, Clock } from 'lucide-react'
+import { Package, Cog, Timer, Clock } from 'lucide-react'
 import MasterFormScreen from '../../components/MasterFormScreen'
 import ComingSoon from '../../components/ComingSoon'
 import { customersApi } from '../../data/queries/customers'
 import { vendorsApi } from '../../data/queries/vendors'
 import { productsApi } from '../../data/queries/products'
 import { machinesApi } from '../../data/queries/machines'
-import { employeesApi } from '../../data/queries/employees'
 import { jobWorkMasterApi } from '../../data/queries/jobWorkMaster'
 import { cycleTimesApi } from '../../data/queries/cycleTimes'
 import { shiftsApi } from '../../data/queries/shifts'
 import { operationsApi, findOrCreateOperation } from '../../data/queries/operations'
-import { appUsersApi } from '../../data/queries/appUsers'
-import { NAV_ITEMS, ROLES, canSeeSubItem, canWrite as canWriteModule } from '../../utils/constants'
-import { YES_NO_OPTIONS } from '../../utils/numericFields'
+import { NAV_ITEMS, canSeeSubItem, canWrite as canWriteModule } from '../../utils/constants'
 import RouteSection from './RouteSection'
 import RawMaterialMaster from './RawMaterialMaster'
+import EmployeeMaster from './EmployeeMaster'
 import { listRawMaterials } from '../../data/queries/rawMaterials'
 import { CustomersScreen, SuppliersScreen, VendorsScreen, MachinesScreen } from './PartyMasters'
 import { toOptions } from '../../utils/masterOptions'
@@ -39,7 +37,6 @@ function useOptions(api, codeKey, nameKey) {
   return options
 }
 
-const ROLE_OPTIONS = ROLES.map((r) => ({ value: r, label: r.replace('_', ' ') }))
 
 /** One master screen (App shows the Masters landing tiles when none is picked). */
 export default function MastersModule({ activeTab, role }) {
@@ -126,62 +123,7 @@ export default function MastersModule({ activeTab, role }) {
     case 'cycle-time':
       return <CycleTimeScreen common={common} />
     case 'employee':
-      return (
-        <MasterFormScreen
-          {...common}
-          title="Employee Master"
-          recordType="employee"
-          codeField="code"
-          nameField="name"
-          emptyForm={{ name: '', code: '', is_active: true }}
-          sections={[
-            {
-              icon: Users,
-              title: '1. Employee (operator)',
-              width: 'full',
-              fields: [
-                { key: 'name', label: 'Name', required: true },
-                { key: 'code', label: 'Code' },
-              ],
-            },
-          ]}
-          listColumns={[{ key: 'name', label: 'Name' }, { key: 'code', label: 'Code' }, STATUS_COLUMN]}
-          searchFields={['name', 'code', 'status']}
-          api={employeesApi}
-        />
-      )
-    case 'users':
-      return (
-        <MasterFormScreen
-          {...common}
-          canWrite={role === 'admin'}
-          allowCreate={false}
-          title="User Management"
-          recordType="user"
-          codeField={null}
-          nameField="full_name"
-          emptyForm={{ full_name: '', employee_code: '', role: '', is_active: 'true', access_until: '' }}
-          sections={[
-            {
-              icon: UserCog,
-              title: '1. User Access',
-              subtitle: 'Users are created by signing up. Select one from the list to change access.',
-              width: 'full',
-              columns: 3,
-              fields: [
-                { key: 'full_name', label: 'Full Name', readOnly: true },
-                { key: 'employee_code', label: 'Employee Code', readOnly: true },
-                { key: 'role', label: 'Role', required: true, type: 'select', options: ROLE_OPTIONS },
-                { key: 'is_active', label: 'Active', required: true, type: 'select', options: YES_NO_OPTIONS },
-                { key: 'access_until', label: 'Access Until', type: 'date' },
-              ],
-            },
-          ]}
-          listColumns={[{ key: 'full_name', label: 'Full Name' }, { key: 'employee_code', label: 'Employee Code' }, { key: 'role', label: 'Role' }, { key: 'access_until', label: 'Access Until' }, STATUS_COLUMN]}
-          searchFields={['full_name', 'employee_code', 'role', 'status']}
-          api={appUsersApi}
-        />
-      )
+      return <EmployeeMaster common={common} role={role} />
     default:
       return <ComingSoon title={sub.label} />
   }

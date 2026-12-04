@@ -62,6 +62,13 @@ const WIDTH_CLASS = {
  * validateExtra(cleaned, { mode, records, extra }): extra check after the
  *   built-in ones -> { error, field } or null (extra = the sections' extra
  *   state, so link rows are checked before anything is saved).
+ * saveWarnings(cleaned, { mode, records, extra }) -> string[]: shown in a
+ *   "Save anyway" dialog after the checks pass; empty = save straight away.
+ * beforeDeactivate(form) -> { error } (refused) | { confirm } (dialog text
+ *   before Deactivate) | null. Not called for Reactivate.
+ * initialForm / initialExtra: the state a freshly mounted screen starts in
+ *   (e.g. a new employee pre-filled from a login); New / Clear still use
+ *   emptyForm / emptyExtra.
  * filterRecords(rows) + listFilters (node): extra list filters, shown above the
  *   list; also applied to the Excel / PDF export.
  */
@@ -79,11 +86,15 @@ export default function MasterFormScreen({
   nameField,
   codeField,
   validateExtra,
+  saveWarnings,
+  beforeDeactivate,
   filterRecords,
   listFilters,
   canWrite = true,
   allowCreate = true,
   emptyExtra = null,
+  initialForm,
+  initialExtra,
   loadExtra,
   saveExtra,
   renderAfterSections, // optional ({ form, mode, nextNumber }) => extra card(s) under the sections (own save); nextNumber = sections.length + 1
@@ -101,8 +112,8 @@ export default function MasterFormScreen({
   const fieldError = useFieldError(saveError, setSaveError)
 
   useEffect(() => {
-    setForm(emptyForm)
-    setExtra(emptyExtra)
+    setForm(initialForm ?? emptyForm)
+    setExtra(initialExtra ?? emptyExtra)
     setMode('new')
     refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,6 +206,19 @@ export default function MasterFormScreen({
       fieldError.fail(field, error)
       return
     }
+    const warnings = saveWarnings?.(cleaned, { mode, records, extra }) ?? []
+    if (warnings.length) {
+      del.ask(recordType, '', () => saveCleaned(fields, cleaned), {
+        title: 'Please check',
+        body: <span className="block space-y-1">{warnings.map((w) => <span key={w} className="block">{w}</span>)}</span>,
+        confirmText: 'Save anyway',
+      })
+      return
+    }
+    await saveCleaned(fields, cleaned)
+  }
+
+  async function saveCleaned(fields, cleaned) {
     setForm(cleaned)
     setSaving(true)
     setSaveError(null)
@@ -244,9 +268,22 @@ export default function MasterFormScreen({
   }
 
   // Soft delete: flips is_active. Reversible, so no confirm dialog.
-  async function handleToggleActive() {
+  function handleToggleActive() {
     if (!form[pkField]) return
     const next = form.is_active === false
+    const check = next ? null : beforeDeactivate?.(form)
+    if (check?.error) {
+      setSaveError(check.error)
+      return
+    }
+    if (check?.confirm) {
+      del.ask(recordType, labelOf(form[pkField], nameField ? form[nameField] : ''), () => setActive(next), { title: `Deactivate ${recordType}?`, body: check.confirm, confirmText: 'Deactivate' })
+      return
+    }
+    return setActive(next)
+  }
+
+  async function setActive(next) {
     setSaving(true)
     setSaveError(null)
     try {

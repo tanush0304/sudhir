@@ -11,7 +11,7 @@ describe('navigation (demo order and naming)', () => {
     expect(NAV_ITEMS.map((n) => n.label)).toEqual(['Masters', 'Customer Orders', 'Production', 'Jobwork', 'Quality', 'Stores', 'Reports & Dashboard'])
   })
   it('sub-screens', () => {
-    expect(subs('masters')).toEqual(['Employee Master', 'Shift Master', 'Customer Master', 'Supplier Master', 'Vendor Master', 'Job Work Master', 'Machine Master', 'Raw Material Master', 'Product Master', 'Cycle Time Master', 'User Management'])
+    expect(subs('masters')).toEqual(['Employee Master', 'Shift Master', 'Customer Master', 'Supplier Master', 'Vendor Master', 'Job Work Master', 'Machine Master', 'Raw Material Master', 'Product Master', 'Cycle Time Master'])
     expect(subs('customer-order')).toEqual(['Customer PO / Schedule', 'PO Summary'])
     expect(subs('production')).toEqual(['Production Data Entry', 'Manual Operations'])
     expect(subs('job-order')).toEqual(['Despatch', 'Receipt'])
@@ -26,7 +26,8 @@ describe('navigation (demo order and naming)', () => {
     }
   })
   it('built screens are wired; the rest stay placeholders', () => {
-    expect(Object.keys(SCREENS.masters)).toHaveLength(11)
+    expect(Object.keys(SCREENS.masters)).toHaveLength(10)
+    expect(SCREENS.masters.users).toBeUndefined()
     expect(SCREENS.masters.reasons).toBeUndefined()
     expect(SCREENS.masters['raw-material']).toBeTruthy()
     expect(SCREENS.masters['cycle-time']).toBeTruthy()
@@ -65,9 +66,8 @@ describe('roles', () => {
     expect(canWrite('production-log', 'admin')).toBe(false)
     expect(canWrite('job-work', 'admin')).toBe(false)
   })
-  it('viewer sees every screen except User Management', () => {
-    expect(visibleSubItems('masters', 'viewer').map((s) => s.key)).not.toContain('users')
-    expect(visibleSubItems('masters', 'admin').map((s) => s.key)).toContain('users')
-    for (const m of NAV_ITEMS.filter((n) => n.key !== 'masters')) expect(visibleSubItems(m.key, 'viewer')).toHaveLength(m.subItems.length)
+  it('viewer sees every screen (User Management is gone: App Access is in Employee Master)', () => {
+    expect(visibleSubItems('masters', 'admin').map((s) => s.key)).not.toContain('users')
+    for (const m of NAV_ITEMS) expect(visibleSubItems(m.key, 'viewer')).toHaveLength(m.subItems.length)
   })
 })

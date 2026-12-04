@@ -50,7 +50,7 @@ describe('App shell', () => {
     expect(screen.getAllByRole('button', { name: /^Open / }).map((b) => b.getAttribute('aria-label'))).toEqual(MODULES.map((m) => `Open ${m}`))
   })
 
-  it('Masters opens a landing page beside the sidebar, with User Management for admin', async () => {
+  it('Masters opens a landing page beside the sidebar, with no User Management tile (App Access is in Employee Master)', async () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Masters' }))
     const nav = sidebar()
@@ -59,7 +59,7 @@ describe('App shell', () => {
     expect(screen.getByText('Test Admin')).toBeTruthy()
     expect(tileNames()).toEqual([
       'Open Employee Master', 'Open Shift Master', 'Open Customer Master', 'Open Supplier Master', 'Open Vendor Master', 'Open Job Work Master',
-      'Open Machine Master', 'Open Raw Material Master', 'Open Product Master', 'Open Cycle Time Master', 'Open User Management',
+      'Open Machine Master', 'Open Raw Material Master', 'Open Product Master', 'Open Cycle Time Master',
     ])
   })
 
@@ -83,12 +83,12 @@ describe('App shell', () => {
     expect(tileNames()).toEqual(['Open Raw Material Receipt', 'Open Raw Material Issue', 'Open Finished Goods Despatch'])
   })
 
-  it('User Management is hidden from non-admins', async () => {
+  it('non-admins see the same master tiles', async () => {
     getMyAppUser.mockResolvedValue({ ...USER, role: 'stores' })
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open Masters' }))
     expect(tileNames()).not.toContain('Open User Management')
-    expect(tileNames()).toHaveLength(10)
+    expect(tileNames()).toHaveLength(10) // same as admin
   })
 
   it('a crashing screen shows a readable error, and the sidebar still works', async () => {

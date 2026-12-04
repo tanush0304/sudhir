@@ -24,7 +24,6 @@ export const NAV_ITEMS = [
       { key: 'raw-material', label: 'Raw Material Master', description: 'Raw materials: size, type, colour code, UoM, stock levels and suppliers.' },
       { key: 'product', label: 'Product Master', description: 'Manage parts, customer, lot size and route.' },
       { key: 'cycle-time', label: 'Cycle Time Master', description: 'Cycle time per product and machine.' },
-      { key: 'users', label: 'User Management', description: 'Roles and access for app users.', roles: ['admin'] },
     ],
   },
   {

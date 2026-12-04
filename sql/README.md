@@ -26,6 +26,7 @@ Table names are lowercase with spaces, so always double-quote them in SQL
 | `013_views.sql` | Read-only views (`security_invoker`): stage stock, FI / FG available, DC pending, lot alerts, and day-grain quality / downtime / invoiced figures for the Dashboard |
 | `014_masters_parity.sql` | Customer / Supplier / Vendor / Machine master fields to match the demo: new columns, Supplier Master, customer delivery addresses, vendor job work types, machine operations, format checks |
 | `015_raw_materials.sql` | `"raw materials master"`, `"raw material suppliers"` (price, lead time), `"rm receipts"` (GRN), `"rm issues"`; `"products master".raw_material_id` (backfilled where the old text matches one RM); stock guard (balance never below 0, RM row locked) + UoM lock; view `v_rm_stock`; RLS |
+| `016_employee_master.sql` | Employee Master fields to match the demo (department, designation, type, joining date; Employee ID required, EMP-001… backfill); link employee → `"app users"` login; `"app users".email`; name / code sync and deactivate cascade to the login; self-lockout + last-admin guards; `save_employee_access()` |
 
 Run each file once, in this order.
 
