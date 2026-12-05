@@ -139,4 +139,12 @@ describe('AppBar logo', () => {
     expect(firstImg).toContain('alt="Pragati &amp; Unnati"')
     expect(html.indexOf(firstImg)).toBeLessThan(html.indexOf('Masters'))
   })
+  it('client logo at the right end, after the bell; hidden below sm', () => {
+    const html = renderToStaticMarkup(createElement(AppBar, { title: 'Masters' }, createElement('button', { 'aria-label': 'bell' })))
+    const client = html.indexOf('alt="Sudhir Enterprises"')
+    expect(client).toBeGreaterThan(html.indexOf('aria-label="bell"'))
+    expect(client).toBeGreaterThan(html.indexOf('Masters'))
+    expect(html).toMatch(/class="hidden [^"]*sm:flex[^"]*"><img [^>]*alt="Sudhir Enterprises"/)
+    expect(html).not.toContain('>Sudhir Enterprises<')
+  })
 })

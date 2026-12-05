@@ -1,3 +1,4 @@
+import clientLogo from '../assets/client-logo.png'
 // Roles stored in "app users".role (see sql/001_init.sql).
 export const ROLES = ['admin', 'data_entry', 'stores', 'quality', 'accounts', 'operator', 'viewer']
 
@@ -113,9 +114,13 @@ export const canSeeReorderAlerts = (role) => REORDER_ALERT_ROLES.includes(role)
 export const CERT_ALERT_ROLES = ['admin', 'stores', 'quality']
 export const canSeeCertAlerts = (role) => CERT_ALERT_ROLES.includes(role)
 
+/** The client (shown in the app bar, right end; demo's client-logo slot).
+ * Change here only. */
+export const CLIENT = { name: 'Sudhir Enterprises', logo: clientLogo }
+
 /** Client document numbers printed on controlled lists. Change here only. */
 export const DOC_NUMBERS = {
-  approvedParties: { title: 'List of Approved Supplier & Vendors', docNo: 'SE/L/PUR/01', revNo: '00', date: '' },
+  approvedParties: { title: 'List of Approved Supplier & Vendors', docNo: 'SE/L/PUR/01', revNo: '00', date: '13/06/2023' },
 }
 
 /** No module is hidden by role: all pages are readable by every active user. */

@@ -2,6 +2,7 @@ import pragatiUnnatiLogo from '../assets/pragati-unnati-logo.png'
 import { createContext, useContext } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useModuleTheme } from './ModuleTheme'
+import { CLIENT } from '../utils/constants'
 
 // App wraps every module in this provider with its breadcrumb trail
 // (module > screen, from NAV_ITEMS); Masters overrides it with its own so
@@ -28,7 +29,8 @@ function HeaderLogo({ className = 'flex' }) {
 
 // White app bar shared by every screen and Home. From sm it's a 3-column grid
 // so the title sits truly centred: the Pragati & Unnati logo left,
-// title centre, `children` right. Below sm it's a plain row -- compact logo (96px) then the title
+// title centre, `children` (e.g. the bell) then the client logo right
+// (client logo hidden below sm, so the title and bell keep the room). Below sm it's a plain row -- compact logo (96px) then the title
 // filling the rest; the title wraps to at most 2 lines (then ellipsis) and
 // keeps up to 6rem, so the logo gives way first when space is very tight
 // (e.g. sidebar open on a phone).
@@ -51,6 +53,11 @@ export function AppBar({ children, compactLogo = false, title = 'Data Management
       </div>
       <div className="flex shrink-0 items-center justify-end sm:min-w-0">
         {children}
+        {CLIENT.logo && (
+          <div className="hidden shrink-0 items-center px-3 sm:flex sm:px-5">
+            <img src={CLIENT.logo} alt={CLIENT.name} className="h-[64px] w-auto max-w-[150px] object-contain" />
+          </div>
+        )}
       </div>
     </header>
   )
