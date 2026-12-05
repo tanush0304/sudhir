@@ -12,6 +12,8 @@ import { shiftsApi } from '../../data/queries/shifts'
 import { operationsApi, findOrCreateOperation } from '../../data/queries/operations'
 import { NAV_ITEMS, canSeeSubItem, canWrite as canWriteModule } from '../../utils/constants'
 import RouteSection from './RouteSection'
+import RouteCardButton from './RouteCardButton'
+import { cycleMinError, formatCycleMin, leadTimeByProcess } from './routeCardRules'
 import RawMaterialMaster from './RawMaterialMaster'
 import EmployeeMaster from './EmployeeMaster'
 import { listRawMaterials } from '../../data/queries/rawMaterials'
@@ -21,6 +23,7 @@ import { toOptions } from '../../utils/masterOptions'
 
 const STATUS_COLUMN = { key: 'status', label: 'Status', type: 'status' }
 const INTEGER_GT0 = { integer: true, min: 0, minExclusive: true }
+const LEAD_DAYS = { integer: true, min: 0, max: 365 }
 
 function useOptions(api, codeKey, nameKey) {
   const [options, setOptions] = useState([])
@@ -61,7 +64,7 @@ export default function MastersModule({ activeTab, role }) {
           recordType="process"
           codeField="process"
           nameField="process"
-          emptyForm={{ process: '', description: '', is_active: true }}
+          emptyForm={{ process: '', default_lead_time_days: '', description: '', is_active: true }}
           sections={[
             {
               icon: Cog,
@@ -70,11 +73,12 @@ export default function MastersModule({ activeTab, role }) {
               width: 'full',
               fields: [
                 { key: 'process', label: 'Process', required: true },
+                { key: 'default_lead_time_days', label: 'Default Lead Time (days)', type: 'number', number: LEAD_DAYS },
                 { key: 'description', label: 'Description', colSpan: true },
               ],
             },
           ]}
-          listColumns={[{ key: 'process', label: 'Process' }, { key: 'description', label: 'Description' }, STATUS_COLUMN]}
+          listColumns={[{ key: 'process', label: 'Process' }, { key: 'default_lead_time_days', label: 'Lead Time (days)' }, { key: 'description', label: 'Description' }, STATUS_COLUMN]}
           searchFields={['process', 'description', 'status']}
           api={jobWorkMasterApi}
         />
@@ -132,17 +136,22 @@ export default function MastersModule({ activeTab, role }) {
 /** Active job-work processes (from "job work master") as dropdown values. */
 function useProcesses() {
   const [processes, setProcesses] = useState([])
+  const [leadByProcess, setLead] = useState(new Map())
   useEffect(() => {
     let cancelled = false
     jobWorkMasterApi
       .list()
-      .then((rows) => !cancelled && setProcesses(rows.filter((r) => r.is_active !== false).map((r) => r.process)))
+      .then((rows) => {
+        if (cancelled) return
+        setProcesses(rows.filter((r) => r.is_active !== false).map((r) => r.process))
+        setLead(leadTimeByProcess(rows))
+      })
       .catch(() => !cancelled && setProcesses([]))
     return () => {
       cancelled = true
     }
   }, [])
-  return processes
+  return { names: processes, leadByProcess }
 }
 
 /** Operations master rows; active names feed MACHINE / MANUAL route steps. */
@@ -219,7 +228,10 @@ function ProductsScreen({ common, canWrite }) {
       searchFields={['part_no', 'name', 'customer_label', 'raw_material_label', 'status']}
       api={productsApi}
       renderAfterSections={({ form, nextNumber }) => (
-        <RouteSection productId={form.id || null} canWrite={canWrite} machineOptions={machineOptions} vendorOptions={vendorOptions} operations={operations.names} onAddOperation={canWrite ? operations.add : undefined} processes={processes} number={nextNumber} />
+        <>
+          <RouteSection productId={form.id || null} canWrite={canWrite} machineOptions={machineOptions} vendorOptions={vendorOptions} operations={operations.names} onAddOperation={canWrite ? operations.add : undefined} processes={processes.names} leadByProcess={processes.leadByProcess} number={nextNumber} />
+          {form.id && <RouteCardButton productId={form.id} />}
+        </>
       )}
     />
   )
@@ -253,7 +265,7 @@ function CycleTimeScreen({ common }) {
       recordType="cycle time"
       codeField={null}
       nameField="part_no"
-      emptyForm={{ product_id: '', machine_id: '', cycle_time_sec: '', is_active: true }}
+      emptyForm={{ product_id: '', machine_id: '', cycle_time_min: '', is_active: true }}
       sections={[
         {
           icon: Timer,
@@ -266,16 +278,18 @@ function CycleTimeScreen({ common }) {
             { key: 'part_name', label: 'Part Name', type: 'display', value: (form) => productById.get(form.product_id)?.name },
             { key: 'machine_id', label: 'Machine', required: true, type: 'searchSelect', options: toOptions(machines, 'code') },
             { key: 'machine_type', label: 'Machine Type', type: 'display', value: (form) => machineById.get(form.machine_id)?.machine_type },
-            { key: 'cycle_time_sec', label: 'Cycle Time (sec)', required: true, type: 'number', number: { min: 0, minExclusive: true, max: 999999.99 } },
+            { key: 'cycle_time_min', label: 'Cycle Time (min)', required: true, type: 'number', number: { min: 0, minExclusive: true, max: 99999.99 } },
           ],
         },
       ]}
       validateExtra={(cleaned, { records }) =>
         records.some((r) => r.id !== cleaned.id && r.product_id === cleaned.product_id && r.machine_id === cleaned.machine_id)
           ? { error: 'This product already has a cycle time on this machine -- edit that one instead.', field: 'machine_id' }
-          : null
+          : cycleMinError(cleaned.cycle_time_min)
+            ? { error: cycleMinError(cleaned.cycle_time_min), field: 'cycle_time_min' }
+            : null
       }
-      listColumns={[{ key: 'part_no', label: 'Part No' }, { key: 'part_name', label: 'Part Name' }, { key: 'machine_label', label: 'Machine' }, { key: 'cycle_time_sec', label: 'Cycle Time (sec)' }, STATUS_COLUMN]}
+      listColumns={[{ key: 'part_no', label: 'Part No' }, { key: 'part_name', label: 'Part Name' }, { key: 'machine_label', label: 'Machine' }, { key: 'cycle_time_min', label: 'Cycle Time (min)', render: (r) => formatCycleMin(r.cycle_time_min) }, STATUS_COLUMN]}
       searchFields={['part_no', 'part_name', 'machine_label', 'status']}
       api={cycleTimesApi}
     />

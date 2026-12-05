@@ -1,3 +1,4 @@
+import { overdueFirst } from '../jobWork/jobWorkRules'
 // Pure rules for Reports & Dashboard. Input = day-grain rows of the sql/013
 // report views, already limited in the query to the date range + customer
 // + product (data/queries/views.listReportRows). The machine filter is
@@ -181,11 +182,12 @@ export function pareto(reasons = [], { source = '', top = 10 } = {}) {
   })
 }
 
-/** Open DCs (pending > 0) for the customer / product filters, oldest first. */
+/** Open DCs (pending > 0) for the customer / product filters: overdue first
+ * (isOverdue, shared with Jobwork), then oldest. */
 export function pendingAtVendor(rows = [], { customerId = '', productId = '' } = {}) {
   return rows
     .filter((r) => n(r.pending) > 0 && (!customerId || r.customer_id === customerId) && (!productId || r.product_id === productId))
-    .sort((a, b) => String(a.dc_date).localeCompare(String(b.dc_date)) || String(a.dc_no).localeCompare(String(b.dc_no)))
+    .sort(overdueFirst)
 }
 
 /** Lot alerts for the customer / product filters. */

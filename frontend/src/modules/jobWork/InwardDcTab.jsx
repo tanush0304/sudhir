@@ -5,13 +5,14 @@ import FormSection, { Field, TextInput, AutoFillBox } from '../../components/For
 import SearchableSelect from '../../components/SearchableSelect'
 import RecordsList from '../../components/RecordsList'
 import Banner from '../../components/Banner'
+import OverduePill from '../../components/OverduePill'
 import { FieldErrorProvider, useFieldError } from '../../components/FieldError'
 import { insertReceipt, updateReceipt } from '../../data/queries/jobWork'
 import { getCurrentUserId } from '../../data/queries/currentUser'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { exportToCsv, exportToPdf } from '../../utils/exportUtils'
 import { todayISO } from '../../utils/dates'
-import { pendingQty, checkReceipt, daysBetween, filterRows } from './jobWorkRules'
+import { pendingQty, checkReceipt, daysBetween, filterRows, isOverdue, daysOverdue, overdueFirst } from './jobWorkRules'
 import { withoutReceipt } from '../../utils/stockFromViews'
 import ListFilters, { EMPTY_FILTERS } from './ListFilters'
 
@@ -32,6 +33,8 @@ const PENDING_COLUMNS = [
   { key: 'dc_no', label: 'DC No' },
   { key: 'dc_date', label: 'DC Date' },
   { key: 'days_at_vendor', label: 'Days at Vendor' },
+  { key: 'lead_time_days', label: 'Lead Time (days)' },
+  { key: 'overdue_label', label: 'Overdue', render: (r) => (r.overdue_label ? <OverduePill days={daysOverdue(r)} /> : '') },
   { key: 'product_label', label: 'Product' },
   { key: 'step_label', label: 'Step' },
   { key: 'vendor_label', label: 'Vendor' },
@@ -76,8 +79,11 @@ export default function InwardDcTab({ data, canWrite, onSaved }) {
     () =>
       data.dispatchRows
         .filter((d) => d.pending > 0)
-        .map((d) => ({ ...d, days_at_vendor: daysBetween(d.dc_date, today) }))
-        .sort((a, b) => b.days_at_vendor - a.days_at_vendor || a.dc_no.localeCompare(b.dc_no)),
+        .map((d) => {
+          const row = { ...d, days_at_vendor: daysBetween(d.dc_date, today) }
+          return { ...row, lead_time_days: row.lead_time_days ?? '', overdue_label: isOverdue(row) ? `OVERDUE +${daysOverdue(row)} d` : '' }
+        })
+        .sort(overdueFirst),
     [data, today]
   )
 

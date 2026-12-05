@@ -99,13 +99,20 @@ describe('pareto', () => {
 describe('tables', () => {
   it('pending at vendor: open DCs only, oldest first, filtered', () => {
     const rows = [
-      { dispatch_id: 'a', dc_no: 'DC-2', dc_date: '2026-11-05', pending: 10, customer_id: 'c1', product_id: 'p1' },
-      { dispatch_id: 'b', dc_no: 'DC-1', dc_date: '2026-11-01', pending: 5, customer_id: 'c2', product_id: 'p2' },
+      { dispatch_id: 'a', dc_no: 'DC-2', dc_date: '2026-11-05', age_days: 30, pending: 10, customer_id: 'c1', product_id: 'p1' },
+      { dispatch_id: 'b', dc_no: 'DC-1', dc_date: '2026-11-01', age_days: 34, pending: 5, customer_id: 'c2', product_id: 'p2' },
       { dispatch_id: 'c', dc_no: 'DC-3', dc_date: '2026-10-01', pending: 0, customer_id: 'c1', product_id: 'p1' },
     ]
     expect(pendingAtVendor(rows).map((r) => r.dispatch_id)).toEqual(['b', 'a'])
     expect(pendingAtVendor(rows, { customerId: 'c1' }).map((r) => r.dispatch_id)).toEqual(['a'])
     expect(filterLotAlerts([{ product_id: 'p1', customer_id: 'c1' }], { productId: 'p2' })).toEqual([])
+  })
+  it('pending at vendor: overdue first', () => {
+    const rows = [
+      { dispatch_id: 'old', dc_no: 'DC-1', age_days: 40, pending: 5, lead_time_days: null },
+      { dispatch_id: 'late', dc_no: 'DC-2', age_days: 10, pending: 5, lead_time_days: 7 },
+    ]
+    expect(pendingAtVendor(rows).map((r) => r.dispatch_id)).toEqual(['late', 'old'])
   })
   it('schedules by month inside the range', () => {
     const s = [{ month: '2026-10-01', customer_id: 'c1' }, { month: '2026-11-01', customer_id: 'c1' }, { month: '2026-12-01', customer_id: 'c2' }]

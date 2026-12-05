@@ -7,16 +7,24 @@ const OFF = { id: 'm3', code: 'OLD-01', default_product_id: null, is_active: fal
 const row = (over = {}) => ({ ...emptyRow(M1), ...over })
 
 describe('capacity', () => {
-  it('= ((shift*60 - lunch - downtime) * 60) / cycle time, rounded down', () => {
-    // (8*60 - 30 - 0) * 60 / 45 = 600
-    expect(capacity(row({ lunch_min: '30' }), 45)).toBe(600)
-    // (10*60 - 30 - 60) * 60 / 133 = 230.07 -> 230
-    expect(capacity(row({ shift_hours: '10', lunch_min: '30', downtime_min: '60' }), 133)).toBe(230)
+  it('= (shift*60 - lunch - downtime) / cycle time (min), rounded down', () => {
+    // (8*60 - 30 - 0) / 0.75 = 600 (same as 45 sec before 017)
+    expect(capacity(row({ lunch_min: '30' }), 0.75)).toBe(600)
+    // (10*60 - 30 - 60) / 2.25 = 226.67 -> 226
+    expect(capacity(row({ shift_hours: '10', lunch_min: '30', downtime_min: '60' }), 2.25)).toBe(226)
+    // decimal minutes: 480 / 1.5 = 320
+    expect(capacity(row(), 1.5)).toBe(320)
+  })
+  it('exact divisions are not lost to floating point', () => {
+    // 480 / 0.1 is 4799.999... in floating point; must be 4800
+    expect(capacity(row(), 0.1)).toBe(4800)
+    // migrated 50 sec = 0.8333 min: 480 / 0.8333 = 576.02 -> 576
+    expect(capacity(row(), '0.8333')).toBe(576)
   })
   it('is null without a cycle time and never negative', () => {
     expect(capacity(row(), null)).toBeNull()
     expect(capacity(row(), 0)).toBeNull()
-    expect(capacity(row({ downtime_min: '600' }), 45)).toBe(0)
+    expect(capacity(row({ downtime_min: '600' }), 0.75)).toBe(0)
   })
   it('run minutes subtract lunch and downtime', () => {
     expect(runMinutes(row({ shift_hours: '8.5', lunch_min: '30', downtime_min: '15' }))).toBe(465)
@@ -73,17 +81,17 @@ describe('validation (blocking)', () => {
 })
 
 describe('cycle time per machine + product', () => {
-  const cycleTimes = new Map([['p1|m1', 45], ['p1|m2', 30]])
+  const cycleTimes = new Map([['p1|m1', 0.75], ['p1|m2', 0.5]])
   it("uses the row's own machine + product", () => {
-    expect(cycleTimeFor(cycleTimes, row())).toBe(45)
-    expect(cycleTimeFor(cycleTimes, { ...emptyRow(M2), product_id: 'p1' })).toBe(30)
+    expect(cycleTimeFor(cycleTimes, row())).toBe(0.75)
+    expect(cycleTimeFor(cycleTimes, { ...emptyRow(M2), product_id: 'p1' })).toBe(0.5)
   })
   it('lookup keeps active rows only', () => {
     const map = cycleTimeLookup([
-      { product_id: 'p1', machine_id: 'm1', cycle_time_sec: '45.50', is_active: true },
-      { product_id: 'p1', machine_id: 'm2', cycle_time_sec: 30, is_active: false },
+      { product_id: 'p1', machine_id: 'm1', cycle_time_min: '1.50', is_active: true },
+      { product_id: 'p1', machine_id: 'm2', cycle_time_min: 0.5, is_active: false },
     ])
-    expect([...map]).toEqual([['p1|m1', 45.5]])
+    expect([...map]).toEqual([['p1|m1', 1.5]])
   })
   it('none for another machine / product, or with no table', () => {
     expect(cycleTimeFor(cycleTimes, { ...emptyRow(M2) })).toBeUndefined() // p2 on m2
@@ -98,7 +106,7 @@ describe('cycle time per machine + product', () => {
 })
 
 describe('warnings (non-blocking)', () => {
-  const product = 45 // cycle time (sec) for the row's machine + product
+  const product = 0.75 // cycle time (min) for the row's machine + product
   it('none for a normal row', () => {
     expect(rowWarnings(row({ produced_qty: '500', lunch_min: '30' }), M1, product)).toEqual([])
   })

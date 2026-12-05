@@ -16,7 +16,7 @@ vi.mock('../../data/queries/machines', () => ({ machinesApi: { list: vi.fn().moc
 vi.mock('../../data/queries/products', () => ({ productsApi: { list: vi.fn().mockResolvedValue([{ id: 'p1', part_no: 'PART-001', name: 'Stud' }, { id: 'p2', part_no: 'PART-002', name: 'Pin' }]) } }))
 // Cycle time only for PART-001 on CNC-03 (m1); none on CNC-06 (m2).
 vi.mock('../../data/queries/cycleTimes', () => ({
-  cycleTimesApi: { list: vi.fn().mockResolvedValue([{ id: 'c1', product_id: 'p1', machine_id: 'm1', cycle_time_sec: 45, is_active: true }]) },
+  cycleTimesApi: { list: vi.fn().mockResolvedValue([{ id: 'c1', product_id: 'p1', machine_id: 'm1', cycle_time_min: 0.75, is_active: true }]) },
 }))
 // Route of PART-001: 1 Turning (default CNC-03) -> 2 Milling (default CNC-06).
 vi.mock('../../data/queries/jobWork', () => ({

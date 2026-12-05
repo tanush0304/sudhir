@@ -70,6 +70,7 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
     }
     const allSteps = new Map(raw.routeSteps.map((s) => [`${s.product_id}|${s.step_no}`, s]))
     const totals = dcTotalsFromView(raw.dcPending)
+    const leadByDc = new Map(raw.dcPending.map((r) => [r.dispatch_id, r.lead_time_days ?? null]))
     const productLabel = (id) => {
       const p = productsById.get(id)
       return p ? `${p.part_no} – ${p.name}` : ''
@@ -91,6 +92,7 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
         rejected: t.rejected,
         pending: pendingQty(d, totals),
         status: dcStatus(d, totals),
+        lead_time_days: leadByDc.get(d.id) ?? null,
       }
     })
     const dispatchById = new Map(dispatchRows.map((d) => [d.id, d]))

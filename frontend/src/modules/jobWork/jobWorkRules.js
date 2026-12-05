@@ -188,3 +188,27 @@ export function filterRows(rows, { search = '', productId = '', vendorId = '', f
     return true
   })
 }
+
+// ---- overdue at vendor (sql/017) ----------------------------------------
+const daysOut = (row) => n(row.age_days ?? row.days_at_vendor)
+const hasLead = (row) => row.lead_time_days !== null && row.lead_time_days !== undefined && row.lead_time_days !== ''
+
+/** An open DC is overdue when its days out (DC date to today) are MORE than
+ * the job-work step's lead time. No lead time on the step = never overdue.
+ * Same rule as v_dc_pending.overdue. Used by Jobwork and the Dashboard. */
+export function isOverdue(row) {
+  return n(row.pending) > 0 && hasLead(row) && daysOut(row) > n(row.lead_time_days)
+}
+
+/** Days past the lead time (0 when not overdue). */
+export const daysOverdue = (row) => (isOverdue(row) ? daysOut(row) - n(row.lead_time_days) : 0)
+
+/** Sort: overdue first (most days over first), then oldest DC, then DC no. */
+export function overdueFirst(a, b) {
+  return (
+    Number(isOverdue(b)) - Number(isOverdue(a)) ||
+    daysOverdue(b) - daysOverdue(a) ||
+    daysOut(b) - daysOut(a) ||
+    String(a.dc_no).localeCompare(String(b.dc_no))
+  )
+}

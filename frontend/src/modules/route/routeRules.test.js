@@ -22,7 +22,7 @@ describe('route editing', () => {
     expect(routeStepError({ step_no: '6', step_type: 'JOBWORK', operation: 'HT' }, route)).toBeNull()
   })
   it('payload keeps default machine only for MACHINE, vendor only for JOBWORK', () => {
-    expect(routeStepPayload({ step_no: '2', step_type: 'MANUAL', operation: ' Deburr ', default_machine_id: 'm1', default_vendor_id: 'v1' })).toEqual({ step_no: 2, step_type: 'MANUAL', operation: 'Deburr', default_machine_id: null, default_vendor_id: null })
+    expect(routeStepPayload({ step_no: '2', step_type: 'MANUAL', operation: ' Deburr ', default_machine_id: 'm1', default_vendor_id: 'v1' })).toEqual({ step_no: 2, step_type: 'MANUAL', operation: 'Deburr', default_machine_id: null, default_vendor_id: null, lead_time_days: null })
     expect(routeStepPayload({ step_no: 1, step_type: 'MACHINE', operation: 'T', default_machine_id: 'm1', default_vendor_id: 'v1' }).default_machine_id).toBe('m1')
     expect(routeStepPayload({ step_no: 1, step_type: 'JOBWORK', operation: 'P', default_vendor_id: 'v1' }).default_vendor_id).toBe('v1')
   })

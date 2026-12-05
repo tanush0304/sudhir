@@ -16,6 +16,10 @@ export function routeStepError(row, others = []) {
   if (!STEP_TYPES.includes(row.step_type)) return 'Pick a step type.'
   if (!String(row.operation ?? '').trim()) return 'Operation is required.'
   if (others.some((o) => Number(o.step_no) === n)) return `Step No ${n} already exists for this product.`
+  if (row.step_type === 'JOBWORK') {
+    const lt = String(row.lead_time_days ?? '').trim()
+    if (lt !== '' && (!/^\d+$/.test(lt) || Number(lt) > 365)) return 'Lead time must be a whole number of days, 0 to 365.'
+  }
   return null
 }
 
@@ -27,6 +31,7 @@ export function routeStepPayload(row) {
     operation: String(row.operation).trim(),
     default_machine_id: row.step_type === 'MACHINE' ? row.default_machine_id || null : null,
     default_vendor_id: row.step_type === 'JOBWORK' ? row.default_vendor_id || null : null,
+    lead_time_days: row.step_type === 'JOBWORK' && String(row.lead_time_days ?? '').trim() !== '' ? Number(row.lead_time_days) : null,
   }
 }
 

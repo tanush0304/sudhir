@@ -22,7 +22,7 @@ const sortRows = (rows) => [...rows].sort((a, b) => (Number(a.step_no) || 0) - (
  * -- untick Active to retire them. No rows = simple in-house product.
  */
 const withSaved = (r) => ({ ...r, saved: { step_no: r.step_no, step_type: r.step_type }, dirty: false })
-export default function RouteSection({ productId, canWrite, machineOptions, vendorOptions, operations = [], processes = [], number, onAddOperation }) {
+export default function RouteSection({ productId, canWrite, machineOptions, vendorOptions, operations = [], processes = [], leadByProcess = new Map(), number, onAddOperation }) {
   const [steps, setSteps] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
@@ -51,11 +51,19 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
   }, [productId])
 
   function edit(index, key, value) {
-    setSteps((rows) => rows.map((r, i) => (i === index ? { ...r, [key]: value, ...(key === 'step_type' ? { operation: '' } : {}), dirty: true } : r)))
+    setSteps((rows) =>
+      rows.map((r, i) => {
+        if (i !== index) return r
+        const next = { ...r, [key]: value, ...(key === 'step_type' ? { operation: '', lead_time_days: '' } : {}), dirty: true }
+        // Picking a job-work process copies its master default lead time (editable).
+        if (key === 'operation' && r.step_type === 'JOBWORK' && leadByProcess.has(value)) next.lead_time_days = String(leadByProcess.get(value))
+        return next
+      }),
+    )
   }
 
   function addRow() {
-    setSteps((rows) => [...rows, { id: null, step_no: String(nextStepNo(rows)), step_type: '', operation: '', default_machine_id: '', default_vendor_id: '', is_active: true, saved: null, dirty: true }])
+    setSteps((rows) => [...rows, { id: null, step_no: String(nextStepNo(rows)), step_type: '', operation: '', default_machine_id: '', default_vendor_id: '', lead_time_days: '', is_active: true, saved: null, dirty: true }])
   }
 
   async function saveRow(index) {
@@ -135,6 +143,7 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
                 <th className="w-28 py-1 pr-2">Type</th>
                 <th className="py-1 pr-2">Operation</th>
                 <th className="py-1 pr-2">Default Machine / Vendor</th>
+                <th className="w-24 py-1 pr-2" title="Job work only: days at the vendor before the DC is overdue">Lead time (days)</th>
                 <th className="w-14 py-1 pr-2">Active</th>
                 {canWrite && <th className="w-36 py-1" />}
               </tr>
@@ -142,7 +151,7 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
             <tbody>
               {steps.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-2 text-slate-500">No route (simple in-house product).</td>
+                  <td colSpan={7} className="py-2 text-slate-500">No route (simple in-house product).</td>
                 </tr>
               )}
               {steps.map((row, i) => {
@@ -170,6 +179,13 @@ export default function RouteSection({ productId, canWrite, machineOptions, vend
                       <SearchableSelect aria-label="Default Machine" options={machineOptions} value={row.default_machine_id ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'default_machine_id', e.target.value)} />
                     ) : row.step_type === 'JOBWORK' ? (
                       <SearchableSelect aria-label="Default Vendor" options={vendorOptions} value={row.default_vendor_id ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'default_vendor_id', e.target.value)} />
+                    ) : (
+                      <span className="text-slate-400">—</span>
+                    )}
+                  </td>
+                  <td className="py-1 pr-2">
+                    {row.step_type === 'JOBWORK' ? (
+                      <input aria-label="Lead time (days)" type="number" min="0" max="365" className={INPUT} value={row.lead_time_days ?? ''} disabled={!canWrite} onChange={(e) => edit(i, 'lead_time_days', e.target.value)} />
                     ) : (
                       <span className="text-slate-400">—</span>
                     )}

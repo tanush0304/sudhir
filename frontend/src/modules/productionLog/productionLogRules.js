@@ -94,10 +94,11 @@ export function runMinutes(row) {
 
 /** Max pieces in the run time at the product's cycle time; null when the
  * product has no cycle time. Never negative. */
-export function capacity(row, cycleTimeSec) {
-  const ct = Number(cycleTimeSec)
-  if (!cycleTimeSec || !Number.isFinite(ct) || ct <= 0) return null
-  return Math.max(0, Math.floor((runMinutes(row) * 60) / ct))
+export function capacity(row, cycleTimeMin) {
+  const ct = Number(cycleTimeMin)
+  if (!cycleTimeMin || !Number.isFinite(ct) || ct <= 0) return null
+  // Tiny epsilon: 0.1 min stored as 0.1 must give 4800 in 480 min, not 4799.
+  return Math.max(0, Math.floor(runMinutes(row) / ct + 1e-9))
 }
 
 function wholeNumberError(value, label) {
@@ -130,13 +131,13 @@ export function rowErrors(row, others = []) {
   return errors
 }
 
-/** Active "cycle time master" rows as Map<"productId|machineId", seconds>. */
+/** Active "cycle time master" rows as Map<"productId|machineId", minutes>. */
 export function cycleTimeLookup(rows) {
-  return new Map(rows.filter((r) => r.is_active !== false).map((r) => [`${r.product_id}|${r.machine_id}`, Number(r.cycle_time_sec)]))
+  return new Map(rows.filter((r) => r.is_active !== false).map((r) => [`${r.product_id}|${r.machine_id}`, Number(r.cycle_time_min)]))
 }
 
-/** Cycle time (sec) for the row's product on the row's machine, from
- * cycleTimes = Map<"productId|machineId", seconds> (active "cycle time master"
+/** Cycle time (min) for the row's product on the row's machine, from
+ * cycleTimes = Map<"productId|machineId", minutes> (active "cycle time master"
  * rows); undefined when there is none -- then no capacity warning. */
 export function cycleTimeFor(cycleTimes, row) {
   return cycleTimes?.get(`${row.product_id}|${row.machine_id}`)
@@ -144,15 +145,15 @@ export function cycleTimeFor(cycleTimes, row) {
 
 /**
  * Non-blocking warnings for one filled row (user confirms to continue).
- * machine: { default_product_id }; cycleTimeSec: this product on this machine (or undefined).
+ * machine: { default_product_id }; cycleTimeMin: this product on this machine (or undefined).
  */
-export function rowWarnings(row, machine, cycleTimeSec) {
+export function rowWarnings(row, machine, cycleTimeMin) {
   const warnings = []
   if (machine?.default_product_id && row.product_id && row.product_id !== machine.default_product_id) {
     warnings.push("Product differs from the machine's default product.")
   }
   if (num(row.rejected_qty) > num(row.produced_qty)) warnings.push('Rejected is more than produced.')
-  const cap = capacity(row, cycleTimeSec)
+  const cap = capacity(row, cycleTimeMin)
   if (cap !== null && num(row.produced_qty) > cap) warnings.push(`Produced is more than capacity (${cap}).`)
   if (num(row.downtime_min) + num(row.lunch_min) > num(row.shift_hours) * 60) warnings.push('Downtime + lunch is more than the shift minutes.')
   return warnings

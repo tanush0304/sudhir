@@ -18,6 +18,8 @@ import { dbErrorMessage } from '../../utils/dbErrors'
 import { todayISO } from '../../utils/dates'
 import { toOptions } from '../../utils/masterOptions'
 import { poSummary, dispatchedByMonth, monthLabel } from '../customerOrders/poSummaryRules'
+import OverduePill from '../../components/OverduePill'
+import { isOverdue, daysOverdue } from '../jobWork/jobWorkRules'
 import {
   PRESETS,
   presetRange,
@@ -137,6 +139,7 @@ export default function DashboardScreen() {
 
   const scope = { customerId: filters.customerId, productId: filters.productId }
   const pending = masters ? pendingAtVendor(masters.dcPending, scope) : []
+  const overdueCount = pending.filter(isOverdue).length
   const alerts = masters ? filterLotAlerts(masters.lotAlerts, scope) : []
   const lowStock = masters ? lowStockRows(masters.rmStock) : []
   const poRows = useMemo(() => {
@@ -278,7 +281,7 @@ export default function DashboardScreen() {
 
         {masters && labels && (
           <div className="grid grid-cols-1 gap-2 xl:grid-cols-3">
-            <Panel title="Pending at vendor" subtitle={`${pending.length} open DCs (all dates)`} testId="pending-at-vendor">
+            <Panel title="Pending at vendor" subtitle={`${pending.length} open DCs (all dates)${overdueCount ? ` · ${overdueCount} overdue` : ''}`} testId="pending-at-vendor">
               <SmallTable
                 rowKey="dispatch_id"
                 rows={pending}
@@ -290,6 +293,8 @@ export default function DashboardScreen() {
                   { key: 'product', label: 'Product', render: (r) => labels.productsById.get(r.product_id)?.part_no ?? '' },
                   { key: 'pending', label: 'Pending', right: true, render: (r) => formatQty(r.pending) },
                   { key: 'age_days', label: 'Age (days)', right: true },
+                  { key: 'lead_time_days', label: 'Lead (days)', right: true, render: (r) => r.lead_time_days ?? '—' },
+                  { key: 'overdue', label: '', render: (r) => (isOverdue(r) ? <OverduePill days={daysOverdue(r)} /> : '') },
                 ]}
               />
             </Panel>

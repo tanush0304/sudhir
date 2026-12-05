@@ -17,7 +17,7 @@ export const productsApi = masterApi('products master', {
 })
 
 const ROUTE = 'product route steps'
-const ROUTE_COLS = 'id, product_id, step_no, step_type, operation, default_machine_id, default_vendor_id, is_active'
+const ROUTE_COLS = 'id, product_id, step_no, step_type, operation, default_machine_id, default_vendor_id, lead_time_days, is_active'
 
 /** Route of one product (sql/009), in step order. No rows = simple in-house product. */
 export async function listRouteSteps(productId) {
@@ -60,4 +60,17 @@ export async function listUsedStepNos(productId) {
     for (const r of rows) used.add(Number(r.step_no))
   }
   return used
+}
+
+/** Everything the route card needs for one product (sql/017): product with
+ * customer + raw material, its route, machines and its cycle times. */
+export async function getRouteCardData(productId) {
+  const [product, steps, machines, cycleTimes] = await Promise.all([
+    supabase.from('products master').select('id, part_no, name, raw_material, customer:"customers master"(code, name), rm:"raw materials master"(rm_code, name)').eq('id', productId).single(),
+    supabase.from(ROUTE).select(ROUTE_COLS).eq('product_id', productId).order('step_no'),
+    supabase.from('machines master').select('id, code, name'),
+    supabase.from('cycle time master').select('product_id, machine_id, cycle_time_min, is_active').eq('product_id', productId),
+  ])
+  for (const r of [product, steps, machines, cycleTimes]) if (r.error) throw r.error
+  return { product: product.data, steps: steps.data ?? [], machines: machines.data ?? [], cycleTimes: cycleTimes.data ?? [] }
 }
