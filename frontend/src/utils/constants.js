@@ -81,6 +81,7 @@ export const NAV_ITEMS = [
     subItems: [
       { key: 'dashboard', label: 'Dashboard', description: 'Production, inspection and despatch at a glance.' },
       { key: 'rm-reorder', label: 'RM Re-order Report', description: 'Raw materials below their minimum stock quantity.' },
+      { key: 'approved-parties', label: 'Approved Supplier & Vendor List', description: 'IATF approval list: scope, basis, certification and expiry.' },
     ],
   },
 ]
@@ -106,6 +107,16 @@ export function canWrite(moduleKey, role, subKey) {
 /** Header re-order bell (raw materials below minimum): admin + stores. */
 export const REORDER_ALERT_ROLES = ['admin', 'stores']
 export const canSeeReorderAlerts = (role) => REORDER_ALERT_ROLES.includes(role)
+
+/** Header bell, certificate section (suppliers / vendors expired or expiring
+ * within 30 days, sql/018): admin + stores + quality. */
+export const CERT_ALERT_ROLES = ['admin', 'stores', 'quality']
+export const canSeeCertAlerts = (role) => CERT_ALERT_ROLES.includes(role)
+
+/** Client document numbers printed on controlled lists. Change here only. */
+export const DOC_NUMBERS = {
+  approvedParties: { title: 'List of Approved Supplier & Vendors', docNo: 'SE/L/PUR/01', revNo: '00', date: '' },
+}
 
 /** No module is hidden by role: all pages are readable by every active user. */
 export function isModuleRestricted() {

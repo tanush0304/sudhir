@@ -11,6 +11,7 @@ import { dbErrorMessage } from '../../utils/dbErrors'
 import { canWrite as canWriteModule } from '../../utils/constants'
 import { toOptions } from '../../utils/masterOptions'
 import { pendingQty } from './jobWorkRules'
+import { isJobWorkVendor } from '../masters/approvalRules'
 import OutwardDcTab from './OutwardDcTab'
 import InwardDcTab from './InwardDcTab'
 
@@ -124,7 +125,10 @@ export default function JobWorkModule({ role, screen = 'dispatch' }) {
       receiptRows,
       productOptions: toOptions(raw.products, 'part_no'),
       jobWorkProductOptions: toOptions(raw.products.filter((p) => stepsByProduct.has(p.id)), 'part_no'),
-      vendorOptions: toOptions(raw.vendors, null),
+      // Filters: job-work vendors + any vendor already on a DC. DC picker
+      // (dcVendorOptions): job-work vendors only (sql/018), plus the DC's own.
+      vendorOptions: toOptions(raw.vendors.filter((v) => isJobWorkVendor(v) || raw.dispatches.some((d) => d.vendor_id === v.id)), null),
+      dcVendorOptions: (currentId) => toOptions(raw.vendors.filter((v) => isJobWorkVendor(v) || v.id === currentId), null),
       productLabel,
       vendorLabel,
     }

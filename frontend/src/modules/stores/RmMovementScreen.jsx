@@ -7,6 +7,7 @@ import SearchableSelect from '../../components/SearchableSelect'
 import RecordsList from '../../components/RecordsList'
 import StatusPill from '../../components/StatusPill'
 import Banner from '../../components/Banner'
+import ConfirmDialog from '../../components/ConfirmDialog'
 import { FieldErrorProvider, useFieldError } from '../../components/FieldError'
 import { listRawMaterials } from '../../data/queries/rawMaterials'
 import { suppliersApi } from '../../data/queries/suppliers'
@@ -20,6 +21,7 @@ import { dbErrorMessage } from '../../utils/dbErrors'
 import { exportToCsv, exportToPdf } from '../../utils/exportUtils'
 import { todayISO } from '../../utils/dates'
 import { toOptions } from '../../utils/masterOptions'
+import { expiredCertWarning } from '../masters/approvalRules'
 import { RM_STOCK_CHANGED, nextDocNo, stockMap, checkReceipt, checkIssue, toReceiptPayload, toIssuePayload, filterMovements } from './rmRules'
 
 // Stores → Raw Material Receipt (GRN) / Raw Material Issue (sql/015). Layout
@@ -154,6 +156,7 @@ export default function RmMovementScreen({ kind, role }) {
   const [raw, setRaw] = useState(null)
   const [loadError, setLoadError] = useState(null)
   const [form, setForm] = useState(K.blank)
+  const [certWarnings, setCertWarnings] = useState(null)
   const [mode, setMode] = useState('new') // new | view
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(null)
@@ -249,6 +252,14 @@ export default function RmMovementScreen({ kind, role }) {
       fieldError.fail(errors[0].field, errors[0].message)
       return
     }
+    // Expired supplier certificate: warning only (sql/018).
+    const warnings = kind === 'receipt' ? expiredCertWarning(data.suppliersById.get(shownForm.supplier_id), todayISO(), 'Supplier') : []
+    if (warnings.length) setCertWarnings(warnings)
+    else await saveEntry()
+  }
+
+  async function saveEntry() {
+    setCertWarnings(null)
     setSaving(true)
     setError(null)
     try {
@@ -274,6 +285,16 @@ export default function RmMovementScreen({ kind, role }) {
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PageHeader title={K.title} subtitle={canWrite ? K.subtitle : 'Read-only access'} />
       <FieldErrorProvider value={fieldError}>
+        <ConfirmDialog
+          open={Boolean(certWarnings)}
+          tone="notice"
+          title="Please check this GRN"
+          confirmLabel="Save anyway"
+          cancelLabel="Go back"
+          body={certWarnings?.join(' ')}
+          onConfirm={saveEntry}
+          onClose={() => setCertWarnings(null)}
+        />
         <ActionToolbar
           showCrudButtons={canWrite}
           showDelete={false}

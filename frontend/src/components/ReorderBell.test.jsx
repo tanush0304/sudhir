@@ -38,3 +38,27 @@ describe('ReorderBell', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
+
+describe('ReorderBell with certificate alerts (sql/018)', () => {
+  const certRows = [
+    { id: 'v1', party: 'Vendor', name: 'Platers', certification: 'ISO 9001:2015', cert_expiry_date: '2026-11-30', cert_status: 'Expired', days_left: -5 },
+    { id: 's1', party: 'Supplier', name: 'Steel Co', certification: 'IATF 16949:2016', cert_expiry_date: '2026-12-20', cert_status: 'Expiring', days_left: 15 },
+  ]
+  it('badge = RM + certificates; two sections; cert report link', () => {
+    const onOpenCertReport = vi.fn()
+    render(<ReorderBell rows={rows.slice(0, 1)} error={null} onOpenReport={() => {}} cert={{ rows: certRows, error: null }} onOpenCertReport={onOpenCertReport} />)
+    expect(screen.getByTestId('reorder-count').textContent).toBe('3')
+    fireEvent.click(screen.getByRole('button', { name: /1 raw material below minimum; 2 certificates expired or expiring/ }))
+    const certs = screen.getByRole('region', { name: 'Certificates expired or expiring' })
+    expect(certs.textContent).toContain('expired 5 d ago')
+    expect(certs.textContent).toContain('in 15 d')
+    fireEvent.click(within(certs).getByRole('button', { name: 'Open Approved Supplier & Vendor List' }))
+    expect(onOpenCertReport).toHaveBeenCalled()
+  })
+  it('quality: certificate section only', () => {
+    render(<ReorderBell rmEnabled={false} rows={null} error={null} onOpenReport={() => {}} cert={{ rows: certRows.slice(0, 1), error: null }} onOpenCertReport={() => {}} />)
+    expect(screen.getByTestId('reorder-count').textContent).toBe('1')
+    fireEvent.click(screen.getByRole('button', { name: /1 certificate expired or expiring/ }))
+    expect(screen.queryByRole('region', { name: 'Raw materials below minimum' })).toBeNull()
+  })
+})

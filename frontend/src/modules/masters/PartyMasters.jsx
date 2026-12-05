@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { User, Phone, Home, MapPin, FileText, Landmark, Truck, ListChecks, Factory, Cog, Package } from 'lucide-react'
+import { User, Phone, Home, MapPin, FileText, Landmark, Truck, ListChecks, Factory, Cog, Package, BadgeCheck } from 'lucide-react'
 import MasterFormScreen from '../../components/MasterFormScreen'
 import MultiSelectDropdown from '../../components/MultiSelectDropdown'
 import { Field } from '../../components/FormSection'
@@ -16,6 +16,22 @@ import { toOptions } from '../../utils/masterOptions'
 import DeliveryAddressesSection from './DeliveryAddressesSection'
 import CustomerProductsSection from './CustomerProductsSection'
 import { namesOf, resolveNames } from './masterLinkRules'
+import { BASIS_OF_APPROVAL, CERTIFICATIONS, EVALUATION_STATUSES, VENDOR_TYPES, VENDOR_TYPE_LABEL, approvalError } from './approvalRules'
+import { CERT_CHANGED } from '../../hooks/useCertAlerts'
+
+// Approval (IATF, sql/018): same fields on Supplier and Vendor Master.
+const APPROVAL_EMPTY = { scope_of_approval: '', basis_of_approval: '', certification: '', cert_expiry_date: '', evaluation_status: '' }
+const approvalSection = (title) => ({
+  icon: BadgeCheck, title, subtitle: 'IATF approved supplier / vendor list', width: 'full',
+  fields: [
+    { key: 'scope_of_approval', label: 'Scope of Approval', colSpan: true },
+    { key: 'basis_of_approval', label: 'Basis of Approval', type: 'addNew', options: BASIS_OF_APPROVAL },
+    { key: 'certification', label: 'Certification', type: 'addNew', options: CERTIFICATIONS },
+    { key: 'cert_expiry_date', label: 'Certificate Expiry', type: 'date', width: 'short' },
+    { key: 'evaluation_status', label: 'Evaluation Status', required: true, type: 'select', options: EVALUATION_STATUSES, width: 'short' },
+  ],
+})
+const certChanged = () => window.dispatchEvent(new Event(CERT_CHANGED))
 
 // Customer / Supplier / Vendor / Machine Master: same sections, field
 // order, labels, required fields and list columns as the demo (sql/014).
@@ -155,6 +171,7 @@ export const SUPPLIER_EMPTY = {
   contact_person: '', mobile_no: '', email: '', alt_contact_no: '',
   gst_no: '', pan_no: '', udyam_no: '', gst_category: '', tds_applicable: '',
   payment_terms: '', credit_period: '', bank_account_no: '', bank_name: '', ifsc_code: '',
+  ...APPROVAL_EMPTY,
   is_active: true,
 }
 
@@ -193,6 +210,7 @@ export const SUPPLIER_SECTIONS = [
     ],
   },
   statutorySection('3. Statutory & Commercial Details'),
+  approvalSection('4. Approval'),
 ]
 
 export const SUPPLIER_LIST_COLUMNS = [
@@ -200,7 +218,9 @@ export const SUPPLIER_LIST_COLUMNS = [
   { key: 'name', label: 'Supplier Name' },
   { key: 'contact_person', label: 'Contact Person' },
   { key: 'mobile_no', label: 'Mobile Number' },
-  { key: 'gst_category', label: 'GST Category' },
+  { key: 'certification', label: 'Certification' },
+  { key: 'cert_expiry_date', label: 'Cert Expiry' },
+  { key: 'evaluation_status', label: 'Evaluation' },
   STATUS_COLUMN,
 ]
 
@@ -217,6 +237,8 @@ export function SuppliersScreen({ common }) {
       sections={SUPPLIER_SECTIONS}
       listColumns={SUPPLIER_LIST_COLUMNS}
       searchFields={['code', 'name', 'status']}
+      validateExtra={approvalError}
+      saveExtra={certChanged}
       api={suppliersApi}
     />
   )
@@ -258,15 +280,20 @@ export const VENDOR_EMPTY = {
   contact_person: '', mobile_no: '', email: '',
   gst_no: '', pan_no: '', udyam_no: '', gst_category: '', tds_applicable: '',
   payment_terms: '', credit_period: '', bank_account_no: '', bank_name: '', ifsc_code: '',
+  vendor_type: 'JOBWORK',
+  ...APPROVAL_EMPTY,
   is_active: true,
 }
 
 export const VENDOR_LIST_COLUMNS = [
   { key: 'code', label: 'Vendor ID' },
   { key: 'name', label: 'Vendor Name' },
+  { key: 'vendor_type', label: 'Type', render: (r) => VENDOR_TYPE_LABEL[r.vendor_type] ?? '' },
   { key: 'contact_person', label: 'Contact Person' },
   { key: 'mobile_no', label: 'Mobile Number' },
-  { key: 'gst_category', label: 'GST Category' },
+  { key: 'certification', label: 'Certification' },
+  { key: 'cert_expiry_date', label: 'Cert Expiry' },
+  { key: 'evaluation_status', label: 'Evaluation' },
   STATUS_COLUMN,
 ]
 
@@ -280,6 +307,7 @@ export function VendorsScreen({ common }) {
       fields: [
         { key: 'code', label: 'Vendor ID', required: true, lockOnEdit: true },
         { key: 'name', label: 'Vendor Name', required: true },
+        { key: 'vendor_type', label: 'Vendor Type', required: true, type: 'select', options: VENDOR_TYPES },
         { key: 'address', label: 'Address', colSpan: true },
       ],
     },
@@ -293,12 +321,21 @@ export function VendorsScreen({ common }) {
     },
     {
       icon: ListChecks, title: '3. Job Work Types Performed', subtitle: 'Outsourced operations they handle', width: 'narrow',
-      render: ({ extra, setExtra, readOnly, form, mode }) => (
-        <LinkPicker key={mode === 'new' ? 'new' : form.id} label="Job Work Types" names={link.activeNames} selected={extra} onChange={setExtra} disabled={readOnly} placeholder="Select job work types..." />
-      ),
+      render: ({ extra, setExtra, readOnly, form, mode }) =>
+        form.vendor_type === 'SERVICE' ? (
+          <p className="basis-full text-xs text-slate-500">Service vendor: not used on job-work DCs. Job work types are cleared on save.</p>
+        ) : (
+          <LinkPicker key={mode === 'new' ? 'new' : form.id} label="Job Work Types" names={link.activeNames} selected={extra} onChange={setExtra} disabled={readOnly} placeholder="Select job work types..." />
+        ),
     },
     statutorySection('4. Statutory & Commercial Details'),
+    approvalSection('5. Approval'),
   ]
+  // Service vendors keep no job work types.
+  const saveExtra = async (saved, names) => {
+    await link.saveExtra(saved, saved.vendor_type === 'SERVICE' ? [] : names)
+    certChanged()
+  }
   return (
     <MasterFormScreen
       {...common}
@@ -311,7 +348,8 @@ export function VendorsScreen({ common }) {
       sections={sections}
       emptyExtra={[]}
       loadExtra={link.loadExtra}
-      saveExtra={link.saveExtra}
+      saveExtra={saveExtra}
+      validateExtra={approvalError}
       listColumns={VENDOR_LIST_COLUMNS}
       searchFields={['code', 'name', 'status']}
       api={vendorsApi}

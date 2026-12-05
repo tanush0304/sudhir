@@ -5,14 +5,20 @@ const SHOWN = 10
 const fmt = (v) => Number(v ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 3 })
 
 /**
- * Header bell: count of active raw materials below their Minimum Stock
- * Quantity; click -> the list (top 10, biggest shortfall first) and a link
- * to the RM Re-order Report. rows = lowStockRows(...) or null while loading.
+ * Header bell with up to two sections:
+ *  - RM below minimum (admin + stores; rmEnabled): rows = lowStockRows(...)
+ *    or null while loading; top 10, link to the RM Re-order Report.
+ *  - Certificates expired / expiring in 30 days (admin + stores + quality;
+ *    cert = { rows, error } or null when the role can't see them; sql/018):
+ *    expired first, link to the Approved Supplier & Vendor List.
+ * Badge = both counts together. Each section shows its own load error.
  */
-export default function ReorderBell({ rows, error, onOpenReport }) {
+export default function ReorderBell({ rows, error, onOpenReport, rmEnabled = true, cert = null, onOpenCertReport }) {
   const [open, setOpen] = useState(false)
   const box = useRef(null)
-  const count = rows?.length ?? 0
+  const rmCount = rmEnabled ? (rows?.length ?? 0) : 0
+  const certCount = cert?.rows?.length ?? 0
+  const count = rmCount + certCount
 
   useEffect(() => {
     if (!open) return undefined
@@ -26,7 +32,10 @@ export default function ReorderBell({ rows, error, onOpenReport }) {
     }
   }, [open])
 
-  const label = error ? error : count ? `${count} raw material${count === 1 ? '' : 's'} below minimum` : 'No re-order alerts'
+  const rmLabel = rmEnabled ? (error ? error : rmCount ? `${rmCount} raw material${rmCount === 1 ? '' : 's'} below minimum` : 'No re-order alerts') : ''
+  const certLabel = cert ? (cert.error ? cert.error : certCount ? `${certCount} certificate${certCount === 1 ? '' : 's'} expired or expiring` : 'No certificate alerts') : ''
+  const label = [rmLabel, certLabel].filter(Boolean).join('; ')
+  const allFailed = (!rmEnabled || error) && (!cert || cert.error)
   return (
     <div ref={box} className="relative mr-3 sm:mr-5">
       <button
@@ -35,7 +44,7 @@ export default function ReorderBell({ rows, error, onOpenReport }) {
         aria-expanded={open}
         title={label}
         onClick={() => setOpen((o) => !o)}
-        className={`relative rounded-full p-2 hover:bg-slate-100 ${error ? 'text-slate-300' : 'text-slate-600'}`}
+        className={`relative rounded-full p-2 hover:bg-slate-100 ${allFailed ? 'text-slate-300' : 'text-slate-600'}`}
       >
         <Bell size={20} />
         {count > 0 && (
@@ -46,9 +55,11 @@ export default function ReorderBell({ rows, error, onOpenReport }) {
       </button>
       {open && (
         <div role="dialog" aria-label="Re-order alerts" className="absolute right-0 z-50 mt-2 w-[22rem] max-w-[90vw] rounded-lg border border-slate-200 bg-white p-3 text-xs shadow-lg">
+          {rmEnabled && (
+          <section aria-label="Raw materials below minimum">
           <p className="mb-2 font-semibold text-slate-800">Raw materials below minimum</p>
           {error && <p className="mb-2 text-red-700">{error}</p>}
-          {count === 0 ? (
+          {rmCount === 0 ? (
             <p className="text-slate-500">{rows === null && !error ? 'Loading...' : 'Nothing below its Minimum Stock Quantity.'}</p>
           ) : (
             <table className="w-full">
@@ -67,10 +78,45 @@ export default function ReorderBell({ rows, error, onOpenReport }) {
               </tbody>
             </table>
           )}
-          {count > SHOWN && <p className="mt-1 text-slate-500">and {count - SHOWN} more</p>}
+          {rmCount > SHOWN && <p className="mt-1 text-slate-500">and {rmCount - SHOWN} more</p>}
           <button type="button" onClick={() => { setOpen(false); onOpenReport() }} className="mt-3 w-full rounded bg-brandblue px-3 py-1.5 font-medium text-white hover:opacity-90">
             Open RM Re-order Report
           </button>
+          </section>
+          )}
+          {cert && (
+            <section aria-label="Certificates expired or expiring" className={rmEnabled ? 'mt-3 border-t border-slate-200 pt-3' : ''}>
+              <p className="mb-2 font-semibold text-slate-800">Certificates expired / expiring (30 days)</p>
+              {cert.error && <p className="mb-2 text-red-700">{cert.error}</p>}
+              {certCount === 0 ? (
+                <p className="text-slate-500">{cert.rows === null && !cert.error ? 'Loading...' : 'No certificate expired or expiring.'}</p>
+              ) : (
+                <table className="w-full">
+                  <thead>
+                    <tr className="text-left text-slate-500"><th className="py-0.5 pr-2">Supplier / Vendor</th><th className="py-0.5 pr-2">Certification</th><th className="py-0.5 text-right">Expiry</th></tr>
+                  </thead>
+                  <tbody>
+                    {cert.rows.slice(0, SHOWN).map((r) => (
+                      <tr key={`${r.party}-${r.id}`} className="border-t border-slate-100">
+                        <td className="py-1 pr-2"><span className="font-medium">{r.name}</span> <span className="text-slate-500">{r.party}</span></td>
+                        <td className="py-1 pr-2">{r.certification}</td>
+                        <td className={`py-1 text-right font-semibold tabular-nums ${r.cert_status === 'Expired' ? 'text-red-700' : 'text-amber-700'}`}>
+                          {r.cert_expiry_date}
+                          <span className="block text-[10px] font-normal">{r.days_left < 0 ? `expired ${-r.days_left} d ago` : r.days_left === 0 ? 'expires today' : `in ${r.days_left} d`}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {certCount > SHOWN && <p className="mt-1 text-slate-500">and {certCount - SHOWN} more</p>}
+              {onOpenCertReport && (
+                <button type="button" onClick={() => { setOpen(false); onOpenCertReport() }} className="mt-3 w-full rounded bg-brandblue px-3 py-1.5 font-medium text-white hover:opacity-90">
+                  Open Approved Supplier &amp; Vendor List
+                </button>
+              )}
+            </section>
+          )}
         </div>
       )}
     </div>

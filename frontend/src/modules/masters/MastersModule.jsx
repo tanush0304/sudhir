@@ -14,6 +14,7 @@ import { NAV_ITEMS, canSeeSubItem, canWrite as canWriteModule } from '../../util
 import RouteSection from './RouteSection'
 import RouteCardButton from './RouteCardButton'
 import { cycleMinError, formatCycleMin, leadTimeByProcess } from './routeCardRules'
+import { isJobWorkVendor } from './approvalRules'
 import RawMaterialMaster from './RawMaterialMaster'
 import EmployeeMaster from './EmployeeMaster'
 import { listRawMaterials } from '../../data/queries/rawMaterials'
@@ -180,10 +181,12 @@ function useOperations() {
 
 // Raw Material Master rows for the Product Master dropdown (sql/015).
 const RM_LIST = { list: listRawMaterials }
+// Route default vendor: job-work vendors only (sql/018; service vendors never).
+const JOBWORK_VENDORS = { list: async () => (await vendorsApi.list()).filter(isJobWorkVendor) }
 
 function ProductsScreen({ common, canWrite }) {
   const customerOptions = useOptions(customersApi, 'code')
-  const vendorOptions = useOptions(vendorsApi, null)
+  const vendorOptions = useOptions(JOBWORK_VENDORS, null)
   const machineOptions = useOptions(machinesApi, 'code')
   const processes = useProcesses()
   const operations = useOperations()

@@ -14,6 +14,7 @@ import { NAV_ITEMS, subItemLabel, visibleSubItems } from './utils/constants'
 import { authTransition } from './utils/authTransition'
 import ReorderBell from './components/ReorderBell'
 import { useReorderAlerts } from './hooks/useReorderAlerts'
+import { useCertAlerts } from './hooks/useCertAlerts'
 
 function App() {
   const [session, setSession] = useState(undefined) // undefined = still checking, null = signed out
@@ -25,6 +26,8 @@ function App() {
   const [showMainMenu, setShowMainMenu] = useState(true)
   // Header re-order bell (admin + stores): refreshes on login, every 5 min and on every screen change.
   const reorder = useReorderAlerts(appUser?.role, `${showMainMenu}/${activeKey}/${activeSubKey ?? ''}`)
+  // Same bell, certificate section (admin + stores + quality, sql/018).
+  const certs = useCertAlerts(appUser?.role, `${showMainMenu}/${activeKey}/${activeSubKey ?? ''}`)
 
   // Id of the signed-in user the current screen belongs to; see authTransition.
   const userIdRef = useRef(null)
@@ -97,7 +100,17 @@ function App() {
   const role = appUser.role
   const signOut = () => supabase.auth.signOut()
 
-  const bell = reorder.enabled ? <ReorderBell rows={reorder.rows} error={reorder.error} onOpenReport={() => handleSelectSub('dashboard', 'rm-reorder')} /> : null
+  const bell =
+    reorder.enabled || certs.enabled ? (
+      <ReorderBell
+        rmEnabled={reorder.enabled}
+        rows={reorder.rows}
+        error={reorder.error}
+        onOpenReport={() => handleSelectSub('dashboard', 'rm-reorder')}
+        cert={certs.enabled ? { rows: certs.rows, error: certs.error } : null}
+        onOpenCertReport={() => handleSelectSub('dashboard', 'approved-parties')}
+      />
+    ) : null
 
   if (showMainMenu) {
     return <MainMenu role={role} onNavigate={handleSelect} onSignOut={signOut} headerRight={bell} />

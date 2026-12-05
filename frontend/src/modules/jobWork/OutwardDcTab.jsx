@@ -12,6 +12,7 @@ import { getCurrentUserId } from '../../data/queries/currentUser'
 import { dbErrorMessage } from '../../utils/dbErrors'
 import { exportToCsv, exportToPdf } from '../../utils/exportUtils'
 import { todayISO } from '../../utils/dates'
+import { expiredCertWarning } from '../masters/approvalRules'
 import { suggestProdRange, nextDcNo, checkDispatch, filterRows, firstJobWorkStep } from './jobWorkRules'
 import { availableAtStepFromView } from '../../utils/stockFromViews'
 import ListFilters, { EMPTY_FILTERS } from './ListFilters'
@@ -152,7 +153,11 @@ export default function OutwardDcTab({ data, canWrite, onSaved }) {
       fieldError.fail(errors[0].field, errors.length > 1 ? `${errors[0].message} (${errors.length - 1} more)` : errors[0].message)
       return
     }
-    if (warnings.length) setPendingWarnings(warnings)
+    // Expired vendor certificate: warning only (sql/018), on a new DC or a vendor change.
+    const savedVendor = form.id ? data.dispatches.find((d) => d.id === form.id)?.vendor_id : null
+    const certWarnings = form.vendor_id && form.vendor_id !== savedVendor ? expiredCertWarning(data.vendorsById.get(form.vendor_id), todayISO(), 'Vendor') : []
+    const all = [...warnings, ...certWarnings]
+    if (all.length) setPendingWarnings(all)
     else return save()
   }
 
@@ -251,7 +256,7 @@ export default function OutwardDcTab({ data, canWrite, onSaved }) {
                 <SearchableSelect aria-label="Step" options={steps.map((s) => ({ value: String(s.step_no), label: `${s.step_no} – ${s.operation}` }))} value={form.step_no} onChange={set('step_no')} disabled={readOnly || lockedByReceipts || !form.product_id} />
               </Field>
               <Field label="Vendor" required name="vendor_id" width="long">
-                <SearchableSelect aria-label="Vendor" options={data.vendorOptions} value={form.vendor_id} onChange={set('vendor_id')} disabled={readOnly || lockedByReceipts} />
+                <SearchableSelect aria-label="Vendor" options={data.dcVendorOptions(form.vendor_id)} value={form.vendor_id} onChange={set('vendor_id')} disabled={readOnly || lockedByReceipts} />
               </Field>
               <Field label="Qty" required name="qty">
                 <TextInput type="number" min="1" value={form.qty} onChange={set('qty')} disabled={readOnly} />

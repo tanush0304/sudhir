@@ -25,3 +25,15 @@ export const listVendorJobWorkIds = (vendorId) => listLinkIds('vendor job work t
 export const setVendorJobWorkIds = (vendorId, ids) => replaceLinks('vendor job work types', 'vendor_id', vendorId, 'job_work_id', ids)
 export const listMachineOperationIds = (machineId) => listLinkIds('machine operations', 'machine_id', machineId, 'operation_id')
 export const setMachineOperationIds = (machineId, ids) => replaceLinks('machine operations', 'machine_id', machineId, 'operation_id', ids)
+
+/** Every vendor's job work type names: Map<vendorId, string[]> (report scope fallback). */
+export async function listAllVendorJobWorkNames() {
+  const { data, error } = await supabase.from('vendor job work types').select('vendor_id, job:"job work master"(process)')
+  if (error) throw error
+  const out = new Map()
+  for (const r of data ?? []) {
+    if (!r.job?.process) continue
+    out.set(r.vendor_id, [...(out.get(r.vendor_id) ?? []), r.job.process].sort())
+  }
+  return out
+}

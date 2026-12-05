@@ -15,6 +15,7 @@ import {
   Handshake,
   ListChecks,
   PackageSearch,
+  BadgeCheck,
   MessageSquareWarning,
   PackageOpen,
   ShieldCheck,
@@ -34,7 +35,7 @@ const TILE_ICONS = {
   'job-order': { dispatch: Truck, receipt: Download },
   quality: { inspection: ShieldCheck, complaint: MessageSquareWarning },
   stores: { 'rm-receipt': PackagePlus, 'rm-issue': PackageMinus, 'fg-despatch': ClipboardCheck },
-  dashboard: { dashboard: BarChart3, 'rm-reorder': PackageSearch },
+  dashboard: { dashboard: BarChart3, 'rm-reorder': PackageSearch, 'approved-parties': BadgeCheck },
 }
 
 /** Landing tiles for a module: every sub-screen `role` may open, in menu

@@ -16,6 +16,7 @@ const CustomerComplaintScreen = lazy(() => import('./quality/CustomerComplaintSc
 const PoSummaryScreen = lazy(() => import('./customerOrders/PoSummaryScreen'))
 const DashboardScreen = lazy(() => import('./dashboard/DashboardScreen'))
 const RmReorderReport = lazy(() => import('./dashboard/RmReorderReport'))
+const ApprovedPartiesReport = lazy(() => import('./dashboard/ApprovedPartiesReport'))
 const FgDespatchScreen = lazy(() => import('./stores/FgDespatchScreen'))
 const RmMovementScreen = lazy(() => import('./stores/RmMovementScreen'))
 
@@ -44,6 +45,7 @@ export const SCREENS = {
   dashboard: {
     dashboard: () => <DashboardScreen />,
     'rm-reorder': () => <RmReorderReport />,
+    'approved-parties': () => <ApprovedPartiesReport />,
   },
   'job-order': {
     dispatch: ({ role }) => <JobWorkModule role={role} screen="dispatch" />,

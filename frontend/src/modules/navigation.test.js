@@ -17,7 +17,7 @@ describe('navigation (demo order and naming)', () => {
     expect(subs('job-order')).toEqual(['Despatch', 'Receipt'])
     expect(subs('quality')).toEqual(['Final Inspection', 'Customer Complaint'])
     expect(subs('stores')).toEqual(['Raw Material Receipt', 'Raw Material Issue', 'Finished Goods Despatch'])
-    expect(subs('dashboard')).toEqual(['Dashboard', 'RM Re-order Report'])
+    expect(subs('dashboard')).toEqual(['Dashboard', 'RM Re-order Report', 'Approved Supplier & Vendor List'])
   })
   it('every module has a colour and every landing tile an icon', () => {
     for (const m of NAV_ITEMS) {
@@ -38,7 +38,7 @@ describe('navigation (demo order and naming)', () => {
     expect(Object.keys(SCREENS['job-order'])).toEqual(['dispatch', 'receipt'])
     expect(Object.keys(SCREENS.quality)).toEqual(['inspection', 'complaint'])
     expect(Object.keys(SCREENS.stores)).toEqual(['rm-receipt', 'rm-issue', 'fg-despatch'])
-    expect(Object.keys(SCREENS.dashboard)).toEqual(['dashboard', 'rm-reorder'])
+    expect(Object.keys(SCREENS.dashboard)).toEqual(['dashboard', 'rm-reorder', 'approved-parties'])
     expect(subItemLabel('job-order', 'dispatch')).toBe('Despatch')
   })
 })
